@@ -118,7 +118,7 @@ fetch_pgo_profile() {
     local arch="$_build_arch"
 
     rm -f "${_src_dir}/${_pgo_profile}"
-    if [ "$with_pgo" != true ]; then
+    if [ "$with_pgo" != true ] || [ ! -f "${_main_repo}/utils/pgo_profile.py" ]; then
         return 0
     fi
 
