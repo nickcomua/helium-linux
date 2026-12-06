@@ -16,6 +16,7 @@ import re
 import sys
 
 SKIP_OUTPUTS = {'build.ninja', 'build.ninja.stamp'}
+TEST_OUTPUT = re.compile(r'(unit_?tests?|browser_?tests?|test_support|_test|/test/)')
 
 
 def patched_files(patches):
@@ -76,8 +77,11 @@ def main():
             if not wanted.intersection(inputs):
                 continue
             output = split_tokens(outputs.split('|')[0])[0]
-            if output not in SKIP_OUTPUTS:
-                targets.append(output)
+            # test targets aren't part of chrome, and helium prunes the
+            # test data some of them depend on
+            if output in SKIP_OUTPUTS or TEST_OUTPUT.search(output):
+                continue
+            targets.append(output)
 
     for target in sorted(set(targets)):
         print(target)
