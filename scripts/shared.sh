@@ -75,6 +75,10 @@ apply_patches() {
     if [ ! -f "${_src_dir}/.patched.stamp" ]; then
         "${_main_repo}/utils/prune_binaries.py" --keep-build-dependencies "${_src_dir}" "${_main_repo}/pruning.list"
         "${_main_repo}/utils/patches.py" apply "${_src_dir}" "${_main_repo}/patches"
+        # this fork's own patches go on top of the main series
+        if [ -s "${_root_dir}/patches/series" ]; then
+            "${_main_repo}/utils/patches.py" apply "${_src_dir}" "${_root_dir}/patches"
+        fi
         touch "${_src_dir}/.patched.stamp"
     fi
 }
