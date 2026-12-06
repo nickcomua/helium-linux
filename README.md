@@ -99,6 +99,20 @@ By default, the build script uses tarball. If you need to use a source tree
 clone, you can run `scripts/docker-build.sh -c` instead. This may be useful if
 a tarball for a release isn't available yet.
 
+### Fork patches and CI
+This fork adds nested (tree) vertical tabs. Its own patches live in
+`patches/` and are applied after the main `helium-chromium` series.
+
+The "Build Linux release" workflow builds x86_64 only, in five-hour parts:
+- It first compiles everything that the fork's patches touch, so a broken
+  patch fails within about an hour, not after the full build.
+- With `resume-from: auto` (the default), it starts from the newest earlier
+  run that has a build cache for the same Chromium version. Only files whose
+  contents changed are replaced, so changing a patch rebuilds just what
+  depends on it. Pass `none` to build from scratch, or a run ID to pick one.
+- A failed part still uploads its build cache, so the next run can resume
+  from it.
+
 ### Signature
 AppImage builds (since [0.5.7.1](https://github.com/imputnet/helium-linux/releases/tag/0.5.7.1)),
 binary tarballs (since [0.7.7.2](https://github.com/imputnet/helium-linux/releases/tag/0.7.7.2)),

@@ -11,23 +11,30 @@ on:
         type: boolean
         description: "Create a release after build is done"
         default: false
+      resume-from:
+        required: false
+        type: string
+        description: "Build cache to start from: 'auto' (newest compatible run), 'none', or a run ID"
+        default: auto
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   build:
     name: Build Helium binaries and AppImage
     strategy:
       matrix:
-        arch: [arm64, x86_64]
-      max-parallel: 2
-      fail-fast: true
+        arch: [x86_64]
+      max-parallel: 1
+      fail-fast: false
     uses: ./.github/workflows/build-steps.yml
     secrets: inherit
     with:
       arch: ${{ matrix.arch }}
-      runs-on: ${{ inputs.runner }}
+      runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+      resume-from: ${{ inputs.resume-from || 'auto' }}
 
   release:
     name: Create release
