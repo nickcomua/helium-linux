@@ -1,0 +1,26 @@
+name: Check fork patches
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: true
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.14'
+    - name: Check patch series
+      run: ./helium-chromium/devutils/lint.py -t .
+    # chromium's style plugin rejects these, but only hours into a build
+    - name: Check for banned range pipelines
+      run: |
+        if grep -nE '^\+.*(\|\s*std::(views|ranges)::|std::views::[a-z_]+\(.*\)\s*\|\s*$)' patches/helium/*/*.patch; then
+          echo "::error::operator| on range adaptors is banned in Chromium, write a loop instead"
+          exit 1
+        fi

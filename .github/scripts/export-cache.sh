@@ -10,4 +10,7 @@ cd "$_base_dir"
 
 mkdir -p "$(dirname "$_cache_tar")"
 rm -rf "build/download_cache"
-tar -cf - "build" | zstd -f -T0 -3 -o "${_cache_tar}"
+# pax keeps nanosecond mtimes. gnu/ustar round them down to whole seconds,
+# and siso then sees every output as older than its log and rebuilds the
+# whole tree in each part.
+tar --format=pax -cf - "build" | zstd -f -T0 -3 -o "${_cache_tar}"
