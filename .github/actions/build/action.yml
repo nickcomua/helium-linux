@@ -10,6 +10,10 @@ inputs:
     description: "If 'true', this job is the last and should fail if it runs out of time"
     required: false
     default: "false"
+  resume-run-id:
+    description: "Earlier run whose built tree this part starts from. This run's freshly prepared tree is overlaid on it, so only changed files rebuild."
+    required: false
+    default: ""
 
 outputs:
   status:
@@ -27,12 +31,26 @@ runs:
 
     - name: Load Docker image
       shell: bash
-      run: docker load -i /tmp/chromium-builder.tar
+      run: docker load -i /tmp/chromium-builder.tar && rm /tmp/chromium-builder.tar
 
     - name: Free up runner space
       if: runner.environment == 'github-hosted'
       shell: bash
       run: bash ./.github/scripts/cleanup.sh
+
+    - name: Download earlier build cache
+      if: ${{ inputs.prepare-only != 'true' && inputs.resume-run-id != '' }}
+      uses: actions/download-artifact@v4
+      with:
+        name: build-cache-${{ env.ARCH }}
+        path: .github/cache/
+        run-id: ${{ inputs.resume-run-id }}
+        github-token: ${{ github.token }}
+
+    - name: Import earlier build cache
+      if: ${{ inputs.prepare-only != 'true' && inputs.resume-run-id != '' }}
+      shell: bash
+      run: bash ./.github/scripts/import-cache.sh
 
     - name: Download build cache
       if: ${{ inputs.prepare-only != 'true' }}
@@ -42,12 +60,16 @@ runs:
         path: .github/cache/
 
     - name: Import build cache
-      if: ${{ inputs.prepare-only != 'true' }}
+      if: ${{ inputs.prepare-only != 'true' && inputs.resume-run-id == '' }}
       shell: bash
       run: bash ./.github/scripts/import-cache.sh
 
-    - name: Run sccache-cache
-      uses: mozilla-actions/sccache-action@v0.0.9
+    - name: Overlay fresh tree onto earlier build
+      if: ${{ inputs.prepare-only != 'true' && inputs.resume-run-id != '' }}
+      shell: bash
+      run: |
+        python3 ./.github/scripts/overlay-tree.py ".github/cache/build-cache-$ARCH.tar.zst" .
+        rm ".github/cache/build-cache-$ARCH.tar.zst"
 
     - name: Build
       id: build
@@ -59,14 +81,18 @@ runs:
         _runner_environment: ${{ runner.environment }}
       run: bash ./scripts/docker-build.sh
 
+    # also after a failed build, so a fixed run can resume from this tree
     - name: Export build cache
+      if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
       shell: bash
       run: bash ./.github/scripts/export-cache.sh
 
     - name: Upload build cache
+      if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
       uses: actions/upload-artifact@v4
       with:
         name: build-cache-${{ env.ARCH }}
         path: .github/cache/build-cache-${{ env.ARCH }}.tar.zst
         if-no-files-found: error
+        compression-level: 0
         overwrite: true
