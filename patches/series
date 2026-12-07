@@ -1,2 +1,3 @@
 helium/core/nested-tabs.patch
 helium/core/close-tab-and-children-pref.patch
+helium/core/open-new-tab-as-child-pref.patch

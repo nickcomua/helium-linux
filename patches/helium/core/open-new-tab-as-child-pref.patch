@@ -1,0 +1,136 @@
+--- a/chrome/app/settings_strings.grdp
++++ b/chrome/app/settings_strings.grdp
+@@ -396,6 +396,12 @@
+     <message name="IDS_SETTINGS_CLOSE_TAB_AND_CHILDREN_DESCRIPTION" desc="Explains that turning the toggle off closes only the selected tab and leaves nested child tabs open.">
+       When on, closing a tab also closes the tabs nested under it. Turn this off to close only that tab.
+     </message>
++    <message name="IDS_SETTINGS_OPEN_NEW_TAB_AS_CHILD" desc="Label for the toggle that nests tabs opened with the new tab command under the current tab.">
++      Open new tabs as children of the current tab
++    </message>
++    <message name="IDS_SETTINGS_OPEN_NEW_TAB_AS_CHILD_DESCRIPTION" desc="Explains that new tabs are nested under the tab that was active when they were opened. Only applies when tree tabs are enabled.">
++      New tabs are nested under the tab you were on when you opened them. Requires tree tabs.
++    </message>
+     <message name="IDS_SETTINGS_CENTERED_LOCATION_BAR" desc="Label for the toggle to use a centered address bar.">
+       Centered address bar
+     </message>
+--- a/chrome/browser/extensions/api/settings_private/prefs_util.cc
++++ b/chrome/browser/extensions/api/settings_private/prefs_util.cc
+@@ -231,6 +231,8 @@
+       settings_api::PrefType::kBoolean;
+   (*s_allowlist)[::prefs::kHeliumCloseTabAndChildren] =
+       settings_api::PrefType::kBoolean;
++  (*s_allowlist)[::prefs::kHeliumOpenNewTabAsChild] =
++      settings_api::PrefType::kBoolean;
+   (*s_allowlist)[::prefs::kHeliumCenteredLocationBar] =
+       settings_api::PrefType::kBoolean;
+   (*s_allowlist)[::prefs::kHeliumMinimalLocationBar] =
+--- a/chrome/browser/resources/settings/appearance_page/appearance_behavior_page.html
++++ b/chrome/browser/resources/settings/appearance_page/appearance_behavior_page.html
+@@ -48,4 +48,10 @@
+       sub-label="$i18n{closeTabAndChildrenDescription}">
+   </settings-toggle-button>
+ 
++  <settings-toggle-button class="hr" id="openNewTabAsChild"
++      pref-key="helium.browser.open_new_tab_as_child"
++      label="$i18n{openNewTabAsChild}"
++      sub-label="$i18n{openNewTabAsChildDescription}">
++  </settings-toggle-button>
++
+ </settings-section>
+--- a/chrome/browser/ui/browser_commands.cc
++++ b/chrome/browser/ui/browser_commands.cc
+@@ -1398,6 +1398,44 @@
+ }
+ #endif  // BUILDFLAG(IS_WIN)
+ 
++namespace {
++
++// Nests a tab opened with the new tab command under the tab that was active
++// before it, when tree tabs and the matching setting are both on.
++void MaybeNestNewTabUnderParent(BrowserWindowInterface* browser,
++                                const tabs::TabInterface* parent,
++                                content::WebContents* new_contents) {
++  if (!parent || !new_contents ||
++      !browser->GetProfile()->GetPrefs()->GetBoolean(
++          prefs::kHeliumOpenNewTabAsChild)) {
++    return;
++  }
++
++  const auto* vertical_tabs =
++      tabs::VerticalTabStripStateController::From(browser);
++  if (!vertical_tabs || !vertical_tabs->IsTabStripNestingEnabled()) {
++    return;
++  }
++
++  TabStripModel* model = browser->GetTabStripModel();
++  if (model->closing_all()) {
++    return;
++  }
++  // Inserting the new tab shifts indices, so look both tabs up again.
++  const int parent_index = model->GetIndexOfTab(parent);
++  const int new_index = model->GetIndexOfWebContents(new_contents);
++  if (parent_index == TabStripModel::kNoTab ||
++      new_index == TabStripModel::kNoTab || parent_index == new_index ||
++      model->GetTabAtIndex(new_index)->IsSplit() ||
++      !model->AllCanNestInto({new_index}, parent_index)) {
++    return;
++  }
++
++  model->Nest(parent_index, {new_index});
++}
++
++}  // namespace
++
+ content::WebContents& NewTab(BrowserWindowInterface* browser,
+                              NewTabTypes context) {
+   if (context != NewTabTypes::kNoUserAction) {
+@@ -1423,8 +1461,11 @@
+ 
+   if (WindowFeatureController::From(browser)->SupportsWindowFeature(
+           WindowFeatureController::WindowFeature::kFeatureTabStrip)) {
+-    return *AddAndReturnTabAt(browser, GURL(), -1, /*foreground=*/true,
+-                              std::nullopt, /*pinned=*/false, window_action);
++    content::WebContents* contents =
++        AddAndReturnTabAt(browser, GURL(), -1, /*foreground=*/true,
++                          std::nullopt, /*pinned=*/false, window_action);
++    MaybeNestNewTabUnderParent(browser, active_tab, contents);
++    return *contents;
+   }
+ 
+   ScopedTabbedBrowserDisplayer displayer(browser->GetProfile());
+--- a/chrome/browser/ui/tabs/tab_strip_prefs.cc
++++ b/chrome/browser/ui/tabs/tab_strip_prefs.cc
+@@ -41,6 +41,7 @@
+   registry->RegisterBooleanPref(prefs::kHeliumVerticalNesting, false);
+   registry->RegisterBooleanPref(prefs::kHeliumVerticalTabRowCompact, false);
+   registry->RegisterBooleanPref(prefs::kHeliumCloseTabAndChildren, true);
++  registry->RegisterBooleanPref(prefs::kHeliumOpenNewTabAsChild, false);
+   registry->RegisterBooleanPref(prefs::kHeliumZenMode, false);
+   registry->RegisterBooleanPref(prefs::kHeliumZenModeSidebarPinned, false);
+   registry->RegisterBooleanPref(prefs::kHeliumZenModeTopChromePinned, false);
+--- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
++++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+@@ -656,6 +656,9 @@
+       {"closeTabAndChildren", IDS_SETTINGS_CLOSE_TAB_AND_CHILDREN},
+       {"closeTabAndChildrenDescription",
+        IDS_SETTINGS_CLOSE_TAB_AND_CHILDREN_DESCRIPTION},
++      {"openNewTabAsChild", IDS_SETTINGS_OPEN_NEW_TAB_AS_CHILD},
++      {"openNewTabAsChildDescription",
++       IDS_SETTINGS_OPEN_NEW_TAB_AS_CHILD_DESCRIPTION},
+       {"browserZenMode", IDS_SETTINGS_BROWSER_ZEN_MODE},
+       {"browserZenModeDescription", IDS_SETTINGS_BROWSER_ZEN_MODE_DESCRIPTION},
+       {"zenModePinSidebar", IDS_SETTINGS_ZEN_PIN_SIDEBAR},
+--- a/chrome/common/pref_names.h
++++ b/chrome/common/pref_names.h
+@@ -642,6 +642,11 @@
+ inline constexpr char kHeliumCloseTabAndChildren[] =
+     "helium.browser.close_tab_and_children";
+ 
++// When true, tabs opened with the new tab command are nested under the tab
++// that was active. Only applies when tree tabs are enabled.
++inline constexpr char kHeliumOpenNewTabAsChild[] =
++    "helium.browser.open_new_tab_as_child";
++
+ // A boolean pref set to true for compact 24px vertical tab rows.
+ inline constexpr char kHeliumVerticalTabRowCompact[] =
+     "helium.browser.vertical_tab_row_compact";
