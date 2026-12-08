@@ -39,7 +39,7 @@
  </settings-section>
 --- a/chrome/browser/ui/tabs/tab_strip_model.cc
 +++ b/chrome/browser/ui/tabs/tab_strip_model.cc
-@@ -5670,9 +5670,12 @@
+@@ -5963,9 +5963,12 @@
    };
    std::vector<CascadeInfo> all_cascades;
    std::set<content::WebContents*> all_descendants;
@@ -65,7 +65,7 @@
    registry->RegisterBooleanPref(prefs::kHeliumZenModeTopChromePinned, false);
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-@@ -653,6 +653,9 @@
+@@ -614,6 +614,9 @@
        {"verticalTabRowCompact", IDS_SETTINGS_VERTICAL_TAB_ROW_COMPACT},
        {"verticalTabRowCompactDescription",
         IDS_SETTINGS_VERTICAL_TAB_ROW_COMPACT_DESCRIPTION},
@@ -77,7 +77,7 @@
        {"zenModePinSidebar", IDS_SETTINGS_ZEN_PIN_SIDEBAR},
 --- a/chrome/common/pref_names.h
 +++ b/chrome/common/pref_names.h
-@@ -638,6 +638,10 @@
+@@ -531,6 +531,10 @@
  inline constexpr char kHeliumVerticalNesting[] =
      "helium.browser.vertical_nesting";
  

@@ -1,6 +1,6 @@
 --- a/chrome/app/generated_resources.grd
 +++ b/chrome/app/generated_resources.grd
-@@ -493,6 +493,12 @@
+@@ -492,6 +492,12 @@
        <message name="IDS_TAB_LOADING_TITLE" desc="The text to be displayed in the title of a tab before a title is discovered.">
          Loading...
        </message>
@@ -33,7 +33,7 @@
      </message>
 --- a/chrome/browser/android/tab_android.cc
 +++ b/chrome/browser/android/tab_android.cc
-@@ -1076,7 +1076,8 @@
+@@ -1066,7 +1066,8 @@
                             ->GetTabGroupId();
          break;
        case tabs::TabCollection::Type::SPLIT:
@@ -69,15 +69,15 @@
  #include "base/memory/weak_ptr.h"
  #include "base/metrics/histogram_functions.h"
  #include "base/metrics/histogram_macros.h"
-@@ -41,6 +46,7 @@
+@@ -42,6 +47,7 @@
  #include "chrome/browser/ui/recently_audible_helper.h"
  #include "chrome/browser/ui/tabs/tab_enums.h"
  #include "chrome/browser/ui/tabs/tab_muted_utils.h"
 +#include "chrome/browser/ui/tabs/tab_strip_model.h"
  #include "chrome/common/pref_names.h"
  #include "chrome/common/webui_url_constants.h"
- #include "components/pref_registry/pref_registry_syncable.h"
-@@ -1745,6 +1751,98 @@
+ #include "components/enterprise/buildflags/buildflags.h"
+@@ -1785,6 +1791,98 @@
        web_contents, extension(), source_context_type(), nullptr, -1)));
  }
  
@@ -176,7 +176,7 @@
  ExtensionFunction::ResponseAction TabsMoveFunction::Run() {
    std::optional<tabs::Move::Params> params = tabs::Move::Params::Create(args());
    EXTENSION_FUNCTION_VALIDATE(params);
-@@ -1759,11 +1857,74 @@
+@@ -1799,11 +1897,74 @@
      std::vector<int>& tab_ids = *params->tab_ids.as_integers;
      num_tabs = tab_ids.size();
  
@@ -253,7 +253,7 @@
    } else {
      EXTENSION_FUNCTION_VALIDATE(params->tab_ids.as_integer);
      num_tabs = 1;
-@@ -1795,7 +1956,8 @@
+@@ -1835,7 +1996,8 @@
                                 int* new_index,
                                 base::ListValue& tab_values,
                                 const std::optional<int>& window_id,
@@ -263,7 +263,7 @@
    WindowController* source_window = nullptr;
    content::WebContents* contents = nullptr;
    int tab_index = -1;
-@@ -1918,6 +2080,19 @@
+@@ -1963,6 +2125,19 @@
    CHECK(tab);
  
    if (*new_index != tab_index) {
@@ -285,7 +285,7 @@
      // requested index was invalid.
 --- a/chrome/browser/extensions/api/tabs/tabs_api.h
 +++ b/chrome/browser/extensions/api/tabs/tabs_api.h
-@@ -191,7 +191,8 @@
+@@ -193,7 +193,8 @@
                 int* new_index,
                 base::ListValue& tab_values,
                 const std::optional<int>& window_id,
@@ -317,7 +317,7 @@
                   !this.isExpandOnHoverForcedByZenMode_()}"
 --- a/chrome/browser/sessions/session_restore.cc
 +++ b/chrome/browser/sessions/session_restore.cc
-@@ -1093,6 +1093,9 @@
+@@ -1099,6 +1099,9 @@
      // Capture all the splits and all tabs to split.
      std::map<split_tabs::SplitTabId, std::vector<tabs::TabInterface*>>
          tabs_by_split_id;
@@ -327,7 +327,7 @@
  
      // Anchor both clocks to the current instant so the last active time (a
      // base::Time) can be mapped onto the TimeTicks timeline WebContents wants.
-@@ -1109,7 +1112,8 @@
+@@ -1115,7 +1118,8 @@
            now_ticks - (now - tab.last_active_time);
  
        RestoreTab(tab, browser, is_active_browser, restored_tabs, new_group_ids,
@@ -337,8 +337,8 @@
                   last_active_time_ticks, tab.last_active_time,
                   did_show_browser);
      };
-@@ -1149,6 +1153,36 @@
-       browser->tab_strip_model()->RestoreSplit(
+@@ -1155,6 +1159,36 @@
+       browser->GetTabStripModel()->RestoreSplit(
            split_id, tab_indices, split_tabs::SplitTabVisualData());
      }
 +
@@ -374,7 +374,7 @@
    }
  
    // |tab_index| is constrained to the pinned region for pinned tabs.
-@@ -1164,6 +1198,9 @@
+@@ -1170,6 +1204,9 @@
                                   tab_groups::TabGroupId>* new_group_ids,
                    std::map<split_tabs::SplitTabId,
                             std::vector<tabs::TabInterface*>>* tabs_by_split_id,
@@ -384,7 +384,7 @@
                    const int tab_index,
                    bool is_selected_tab,
                    base::TimeTicks last_active_time_ticks,
-@@ -1220,14 +1257,21 @@
+@@ -1246,14 +1283,21 @@
                               new_group, tab.split_id);
      restored_tabs.push_back(restored_tab);
  
@@ -474,7 +474,7 @@
 +    std::optional<nested_tabs::NestedTabId> nested,
      bool is_pinned,
      IdToRange* tab_to_available_range) {
-   DCHECK(is_saving_enabled());
+   CHECK(is_saving_enabled(), base::NotFatalUntil::M163);
    SessionServiceBase::BuildCommandsForTab(window_id, tab, index_in_window,
 -                                          group, split, is_pinned,
 +                                          group, split, nested, is_pinned,
@@ -550,15 +550,15 @@
    command_storage_manager()->StartSaveTimer();
  }
  
-@@ -609,6 +612,7 @@
+@@ -610,6 +613,7 @@
      int index_in_window,
      std::optional<tab_groups::TabGroupId> group,
      std::optional<split_tabs::SplitTabId> split,
 +    std::optional<nested_tabs::NestedTabId> nested,
      bool is_pinned,
      IdToRange* tab_to_available_range) {
-   DCHECK(tab);
-@@ -798,6 +802,17 @@
+   CHECK(tab, base::NotFatalUntil::M163);
+@@ -802,6 +806,17 @@
              base::NumberToString(controller->GetUncollapsedWidth())));
    }
  
@@ -576,7 +576,7 @@
    int index = 0;
    for (const tabs::TabInterface* tab_interface : *tab_strip) {
      WebContents* tab = tab_interface->GetContents();
-@@ -808,6 +823,7 @@
+@@ -812,6 +827,7 @@
          tab_strip->GetSplitForTab(index);
  
      BuildCommandsForTab(browser->GetSessionID(), tab, index, group_id, split_id,
@@ -624,7 +624,7 @@
  #include "base/check_deref.h"
  #include "base/token.h"
  #include "base/uuid.h"
-@@ -121,6 +124,17 @@
+@@ -120,6 +123,17 @@
                    static_cast<int>(group_range.end()));
  }
  
@@ -642,7 +642,7 @@
  }  // namespace
  
  DEFINE_USER_DATA(BrowserLiveTabContext);
-@@ -352,6 +366,164 @@
+@@ -350,6 +364,164 @@
    }
  }
  
@@ -807,7 +807,7 @@
  const gfx::Rect BrowserLiveTabContext::GetRestoredBounds() const {
    return base_window_->GetRestoredBounds();
  }
-@@ -365,11 +537,20 @@
+@@ -363,11 +535,20 @@
  }
  
  sessions::LiveTab* BrowserLiveTabContext::AddRestoredTab(
@@ -829,7 +829,7 @@
    tab_groups::TabGroupSyncService* tab_group_service =
        tab_groups::TabGroupSyncServiceFactory::GetForProfile(&profile_.get());
    CHECK(tab_group_service);
-@@ -479,6 +660,36 @@
+@@ -478,6 +659,36 @@
  
    CHECK(web_contents);
  
@@ -978,7 +978,7 @@
    void GroupCloseStopped(const tab_groups::TabGroupId& group) override;
 --- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 +++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-@@ -50,6 +50,7 @@
+@@ -51,6 +51,7 @@
  #include "chrome/browser/ui/tabs/tab_enums.h"
  #include "chrome/browser/ui/tabs/tab_strip_model.h"
  #include "chrome/browser/ui/tabs/tab_strip_model_delegate.h"
@@ -986,15 +986,15 @@
  #include "chrome/browser/ui/unload_controller.h"
  #include "chrome/browser/ui/views/frame/browser_view.h"
  #include "chrome/browser/ui/views/frame/contents_web_view.h"
-@@ -636,6 +637,7 @@
+@@ -658,6 +659,7 @@
+     return source;
+   }
  
-   content::WebContents* navigated_or_inserted_contents =
-       popup_delegate->nav_params()->navigated_or_inserted_contents;
 +  MaybeNestNewTab(source, navigated_or_inserted_contents, params.disposition);
    if (is_popup && navigated_or_inserted_contents) {
      auto* tracker = blocked_content::PopupTracker::CreateForWebContents(
-         navigated_or_inserted_contents, source, params.disposition);
-@@ -785,9 +787,48 @@
+         navigated_or_inserted_contents, source,
+@@ -810,9 +812,48 @@
      }
    }
  
@@ -1048,7 +1048,7 @@
  void BrowserWebContentsDelegate::ActivateContents(
 --- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h
 +++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h
-@@ -254,6 +254,11 @@
+@@ -255,6 +255,11 @@
        content::RenderFrameHost* render_frame_host) override;
  
   private:
@@ -1070,7 +1070,7 @@
  #include "components/tabs/public/split_tab_data.h"
  #include "components/tabs/public/tab_group.h"
  #include "content/public/browser/web_contents.h"
-@@ -280,6 +281,74 @@
+@@ -327,6 +328,74 @@
    }
  }
  
@@ -1145,7 +1145,7 @@
  void SessionServiceBrowserHelper::SyncHistoryWithTabs(int index) {
    SessionServiceBase* service = GetSessionService();
  
-@@ -316,6 +385,10 @@
+@@ -363,6 +432,10 @@
      }
      current_index++;
    }
@@ -1166,7 +1166,7 @@
  #include "components/sessions/core/session_id.h"
  #include "ui/base/unowned_user_data/scoped_unowned_user_data.h"
  
-@@ -78,6 +79,7 @@
+@@ -79,6 +80,7 @@
                                tabs::TabInterface* tab,
                                int index) override;
    void OnSplitTabChanged(const SplitTabChange& change) override;
@@ -1174,7 +1174,7 @@
  
   private:
    ui::ScopedUnownedUserData<SessionServiceBrowserHelper>
-@@ -92,6 +94,10 @@
+@@ -93,6 +95,10 @@
        std::optional<split_tabs::SplitTabId> split_id);
    void UpdateSplitTabSessionVisualData(const split_tabs::SplitTabId& split_id);
  
@@ -1187,7 +1187,7 @@
  
 --- a/chrome/browser/ui/tabs/saved_tab_groups/local_tab_group_listener.cc
 +++ b/chrome/browser/ui/tabs/saved_tab_groups/local_tab_group_listener.cc
-@@ -70,7 +70,7 @@
+@@ -69,7 +69,7 @@
                                : std::vector<SavedTabGroupTab>();
  
    const std::vector<tabs::TabInterface*> local_tabs =
@@ -1196,7 +1196,7 @@
  
    CHECK_EQ(saved_tabs.size(), local_tabs.size());
    for (size_t i = 0; i < saved_tabs.size(); ++i) {
-@@ -109,6 +109,11 @@
+@@ -108,6 +108,11 @@
      return;
    }
  
@@ -1208,7 +1208,7 @@
    CHECK(service_->GetGroup(saved_guid_).has_value());
    CHECK(tab_strip_model->group_model()->ContainsTabGroup(local_id_));
  
-@@ -155,10 +160,14 @@
+@@ -154,10 +159,14 @@
      return;
    }
  
@@ -1227,7 +1227,7 @@
    auto saved_group = service_->GetGroup(local_id_);
    CHECK(saved_group);
    const auto* saved_tab = saved_group->GetTab(local_tab_id);
-@@ -184,14 +193,13 @@
+@@ -183,14 +192,13 @@
        tab_strip_model->GetIndexOfTab(first_tab_in_group);
    CHECK_NE(tabstrip_index_of_first_tab_in_group, TabStripModel::kNoTab);
  
@@ -1246,7 +1246,7 @@
        index_in_group++;
      }
    }
-@@ -289,20 +297,28 @@
+@@ -288,20 +296,28 @@
  
    // Parallel iterate over saved tabs and local indices. For each saved tab and
    // index, ensure the corresponding local tab is at that index and in the
@@ -1278,7 +1278,7 @@
             saved_group->saved_tabs().size());
  
    ResumeTracking();
-@@ -388,9 +404,9 @@
+@@ -387,9 +403,9 @@
    const std::optional<SavedTabGroup> saved_group =
        service_->GetGroup(saved_guid_);
    CHECK(saved_group.has_value());
@@ -1293,7 +1293,7 @@
      }
 --- a/chrome/browser/ui/tabs/saved_tab_groups/saved_tab_group_model_listener.cc
 +++ b/chrome/browser/ui/tabs/saved_tab_groups/saved_tab_group_model_listener.cc
-@@ -11,6 +11,7 @@
+@@ -12,6 +12,7 @@
  #include "chrome/browser/ui/browser_window/public/browser_collection.h"
  #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
  #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
@@ -1301,7 +1301,7 @@
  #include "chrome/browser/ui/browser_window/public/profile_browser_collection.h"
  #include "chrome/browser/ui/tabs/saved_tab_groups/local_tab_group_listener.h"
  #include "chrome/browser/ui/tabs/saved_tab_groups/saved_tab_group_utils.h"
-@@ -145,6 +146,20 @@
+@@ -140,6 +141,20 @@
      std::optional<tab_groups::TabGroupId> new_local_group_id,
      tabs::TabInterface* tab,
      int index) {
@@ -1322,7 +1322,7 @@
    // Remove `contents` from its current saved group, if it's in one.
    for (auto& [local_group_id, listener] : local_tab_group_listeners_) {
      if (local_group_id != new_local_group_id) {
-@@ -248,10 +263,10 @@
+@@ -242,10 +257,10 @@
  
    // `tab_guid_mapping` should have one entry per tab in the local group. This
    // may not equal the saved group's size, if the saved group contains invalid
@@ -1337,7 +1337,7 @@
  
    auto [iterator, success] = local_tab_group_listeners_.try_emplace(
        local_group_id, local_group_id, saved_tab_group.saved_guid(), service_,
-@@ -344,10 +359,10 @@
+@@ -340,10 +355,10 @@
        /*pinned=*/tab_groups::SavedTabGroupUtils::ShouldAutoPinNewTabGroups(
            profile_));
  
@@ -1352,7 +1352,7 @@
      tab_groups::SavedTabGroupTab saved_tab_group_tab =
 --- a/chrome/browser/ui/tabs/saved_tab_groups/saved_tab_group_utils.cc
 +++ b/chrome/browser/ui/tabs/saved_tab_groups/saved_tab_group_utils.cc
-@@ -600,6 +600,47 @@
+@@ -619,6 +619,47 @@
  }
  
  // static
@@ -1400,7 +1400,7 @@
  SavedTabGroup SavedTabGroupUtils::CreateSavedTabGroupFromLocalId(
      const tab_groups::LocalTabGroupID& local_id) {
    BrowserWindowInterface* browser = GetBrowserWithTabGroupId(local_id);
-@@ -615,7 +656,7 @@
+@@ -634,7 +675,7 @@
            browser->GetProfile()));
  
    const std::vector<tabs::TabInterface*>& tabs =
@@ -1425,7 +1425,7 @@
    // already activated, then we focus the window the group belongs to instead.
 --- a/chrome/browser/ui/tabs/saved_tab_groups/saved_tab_group_web_contents_listener.cc
 +++ b/chrome/browser/ui/tabs/saved_tab_groups/saved_tab_group_web_contents_listener.cc
-@@ -241,6 +241,13 @@
+@@ -204,6 +204,13 @@
      return;
    }
  
@@ -1505,7 +1505,7 @@
  #include "components/tabs/public/tab_group.h"
  #include "components/tabs/public/tab_group_tab_collection.h"
  #include "components/tabs/public/tab_interface.h"
-@@ -145,7 +146,9 @@
+@@ -148,7 +149,9 @@
        mojo_pinned_tabs->id = node_id;
        return tabs_api::mojom::Data::NewPinnedTabs(std::move(mojo_pinned_tabs));
      }
@@ -1557,7 +1557,7 @@
  #include "base/dcheck_is_on.h"
  #include "base/debug/crash_logging.h"
  #include "base/feature_list.h"
-@@ -106,6 +110,12 @@
+@@ -102,6 +106,12 @@
  #include "components/prefs/pref_service.h"
  #include "components/reading_list/core/reading_list_model.h"
  #include "components/sessions/core/session_id.h"
@@ -1570,7 +1570,7 @@
  #include "components/split_tabs/split_tab_id.h"
  #include "components/split_tabs/split_tab_visual_data.h"
  #include "components/tab_groups/tab_group_id.h"
-@@ -129,6 +139,7 @@
+@@ -124,6 +134,7 @@
  #include "content/public/browser/render_widget_host.h"
  #include "content/public/browser/render_widget_host_view.h"
  #include "content/public/browser/web_contents.h"
@@ -1578,18 +1578,7 @@
  #include "content/public/common/url_constants.h"
  #include "media/base/media_switches.h"
  #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
-@@ -236,8 +247,8 @@
-   }
- 
-   base::WeakPtr<performance_manager::PageNode> page_node =
--      performance_manager::PerformanceManager::
--        GetPrimaryPageNodeForWebContents(contents);
-+      performance_manager::PerformanceManager::GetPrimaryPageNodeForWebContents(
-+          contents);
- 
-   if (!page_node) {
-     return nullptr;
-@@ -275,7 +286,8 @@
+@@ -366,7 +377,8 @@
  
  DetachedTabCollection::DetachedTabCollection(
      std::variant<std::unique_ptr<tabs::TabGroupTabCollection>,
@@ -1599,7 +1588,7 @@
      std::optional<int> active_index,
      bool pinned)
      : collection_(std::move(collection)),
-@@ -302,6 +314,85 @@
+@@ -393,6 +405,85 @@
  DetachedTab::~DetachedTab() = default;
  DetachedTab::DetachedTab(DetachedTab&&) = default;
  
@@ -1685,7 +1674,7 @@
  // Holds all state necessary to send notifications for detached tabs.
  struct TabStripModel::DetachNotifications {
    DetachNotifications(tabs::TabInterface* initially_active_tab,
-@@ -333,6 +424,10 @@
+@@ -424,6 +515,10 @@
  ///////////////////////////////////////////////////////////////////////////////
  // TabStripModel, public:
  
@@ -1696,7 +1685,7 @@
  constexpr int TabStripModel::kNoTab;
  
  TabStripModel::TabStripModel(TabStripModelDelegate* delegate,
-@@ -516,6 +611,10 @@
+@@ -607,6 +702,10 @@
      const std::vector<int>& tab_indices) {
    std::vector<tab_groups::TabGroupId> groups_to_move =
        GetGroupsDestroyedFromRemovingIndices(tab_indices);
@@ -1704,10 +1693,10 @@
 +      GetNestedsDestroyedFromRemovingIndices(tab_indices);
 +  const std::set<nested_tabs::NestedTabId> nesteds_to_move_set(
 +      nesteds_to_move.begin(), nesteds_to_move.end());
- 
-   // Ensures that ephemeral groups can't be moved to another tab strip, which
-   // could cause accidental promotion to a permanent group.
-@@ -536,11 +635,25 @@
+   // A group kept alive by a removal lock may not be detached; its holder must
+   // release it first.
+   CHECK(!locked_ephemeral_group_.has_value() ||
+@@ -631,11 +730,25 @@
    for (const tabs::TabInterface* tab_interface : tab_interfaces) {
      const int index = GetIndexOfTab(tab_interface);
      if (index == TabStripModel::kNoTab) {
@@ -1734,7 +1723,7 @@
      const std::optional<tab_groups::TabGroupId> group =
          tab_interface->GetGroup();
      if (std::find(groups_to_move.begin(), groups_to_move.end(), group) !=
-@@ -643,6 +756,43 @@
+@@ -738,6 +851,43 @@
  }
  
  std::unique_ptr<DetachedTabCollection>
@@ -1778,7 +1767,7 @@
  TabStripModel::DetachSplitTabForInsertion(
      const split_tabs::SplitTabId split_id) {
    ReentrancyCheck reentrancy_check(&reentrancy_guard_);
-@@ -756,6 +906,40 @@
+@@ -851,6 +1001,40 @@
                       base::Unretained(this), group_collection));
  }
  
@@ -1819,7 +1808,7 @@
  tabs::TabModel* TabStripModel::GetTabModelAtIndex(int index) const {
    return static_cast<tabs::TabModel*>(GetTabAtIndex(index));
  }
-@@ -1113,6 +1297,16 @@
+@@ -1208,6 +1392,16 @@
  int TabStripModel::MoveWebContentsAt(int index,
                                       int to_position,
                                       bool select_after_move) {
@@ -1836,7 +1825,7 @@
    ReentrancyCheck reentrancy_check(&reentrancy_guard_);
  
    CHECK(ContainsIndex(index));
-@@ -1146,9 +1340,82 @@
+@@ -1241,9 +1435,82 @@
    return to_position;
  }
  
@@ -1920,7 +1909,7 @@
    ReentrancyCheck reentrancy_check(&reentrancy_guard_);
  
    const int pinned_tab_count = IndexOfFirstNonPinnedTab();
-@@ -1171,7 +1438,7 @@
+@@ -1266,7 +1533,7 @@
                   count() - static_cast<int>(unpinned_selected_indices.size()));
  
    MoveTabsToIndexImpl(unpinned_selected_indices, first_unpinned_index,
@@ -1929,7 +1918,7 @@
  }
  
  void TabStripModel::MoveGroupTo(const tab_groups::TabGroupId& group,
-@@ -1236,7 +1503,8 @@
+@@ -1331,7 +1598,8 @@
        tab_indices, to_index,
        base::BindOnce(&tabs::TabStripCollection::MoveTabsRecursive,
                       base::Unretained(contents_data_.get()), tab_indices,
@@ -1939,7 +1928,7 @@
  }
  
  void TabStripModel::MoveGroupToImpl(const tab_groups::TabGroupId& group,
-@@ -1250,14 +1518,16 @@
+@@ -1348,14 +1616,16 @@
    }
  
    static constexpr tabs::TabCollection::TypeEnumSet kRetainCollectionTypes = {
@@ -1958,7 +1947,7 @@
  
    NotifyTabGroupMoved(group);
  }
-@@ -1908,6 +2178,10 @@
+@@ -2007,6 +2277,10 @@
    }
    tabs::TabModel* tab_ptr = tab.get();
    tab->OnAddedToModel(this);
@@ -1969,7 +1958,7 @@
    InsertTabAtImpl(index, std::move(tab),
                    add_types | (inherit_opener ? ADD_INHERIT_OPENER : 0), group);
    // Reset the index, just in case insert ended up moving it on us.
-@@ -1939,6 +2213,22 @@
+@@ -2038,6 +2312,22 @@
    }
  }
  
@@ -1992,7 +1981,7 @@
  void TabStripModel::CloseSelectedTabs() {
    auto get_tabs = base::BindRepeating(
        [](const tabs::TabStripModelSelectionState* selection_model) {
-@@ -2311,6 +2601,997 @@
+@@ -2442,6 +2732,997 @@
    }
  }
  
@@ -2990,7 +2979,7 @@
  // Returns the ID of the group that is focused. If no group is focused,
  // returns nullopt.
  std::optional<tab_groups::TabGroupId> TabStripModel::GetFocusedGroup() const {
-@@ -2749,6 +4030,49 @@
+@@ -2945,6 +4226,49 @@
        *GetSplitData(split_id)->visual_data());
  }
  
@@ -3040,24 +3029,24 @@
  TabStripModel::TabIterator TabStripModel::begin() const {
    return contents_data_->begin();
  }
-@@ -2870,8 +4194,14 @@
+@@ -3070,8 +4394,14 @@
  
      case CommandAddToSplit:
      case CommandSwapWithActiveSplit:
 -    case CommandArrangeSplit:
 -      return true;
 +    case CommandArrangeSplit: {
-+      const std::vector<int> indices = GetIndicesForCommand(context_index);
-+      return !std::ranges::any_of(indices, [&](auto idx) {
-+        tabs::TabInterface* tab = GetTabAtIndex(idx);
-+        CHECK(tab);
-+        return contents_data_->GetNestedTabCollection(tab);
-+      });
++      return !std::ranges::any_of(
++          GetTabsForCommand(context_tab), [&](tabs::TabHandle handle) {
++            tabs::TabInterface* tab = handle.Get();
++            CHECK(tab);
++            return contents_data_->GetNestedTabCollection(tab);
++          });
 +    }
  
      case CommandRemoveFromGroup:
        return SupportsTabGroups();
-@@ -3677,6 +5007,22 @@
+@@ -3955,6 +5285,22 @@
    return destroyed_groups;
  }
  
@@ -3080,7 +3069,7 @@
  void TabStripModel::ExecuteCloseTabs(
      base::RepeatingCallback<std::vector<tabs::TabHandle>()> get_tabs_to_close,
      uint32_t close_types) {
-@@ -4316,8 +5662,92 @@
+@@ -4609,8 +5955,92 @@
  
  void TabStripModel::CloseTabs(base::span<content::WebContents* const> items,
                                uint32_t close_types) {
@@ -3174,7 +3163,7 @@
      tabs::TabInterface* tab = GetTabForWebContents(contents);
      if (IsTabClosable(tab)) {
        filtered_items.push_back(contents);
-@@ -4736,13 +6166,21 @@
+@@ -5040,13 +6470,21 @@
    tabs::TabInterface* active_tab = GetTabAtIndex(active_tab_index);
  
    // The range of indices being moved. This will either be the active tab, or
@@ -3202,7 +3191,7 @@
  
    // Calculate the target index the tabs needs to moved to. This will be the
    // destination index of the current tab at moving_index_range.start().
-@@ -4756,6 +6194,53 @@
+@@ -5060,6 +6498,53 @@
      if (tabs::TabInterface* neighbor = GetTabAtIndex(neighbor_index);
          neighbor->IsSplit()) {
        offset = GetIndexRangeOfSplit(neighbor->GetSplit().value()).length();
@@ -3256,7 +3245,7 @@
      }
      target_index +=
          (direction == TabRelativeDirection::kNext ? 1 : -1) * offset;
-@@ -4801,6 +6286,16 @@
+@@ -5105,6 +6590,16 @@
        }
      }
    }
@@ -3273,7 +3262,7 @@
    MoveTabsToIndexImpl(moving_index_range.ToIntVector(), target_index,
                        target_group);
  }
-@@ -4921,6 +6416,9 @@
+@@ -5225,6 +6720,9 @@
      int pivot_index,
      split_tabs::SplitTabVisualData visual_data,
      SplitTabChange::SplitTabAddReason reason) {
@@ -3283,7 +3272,7 @@
    std::vector<tabs::TabInterface*> tabs = {};
    for (int i : indices) {
      tabs::TabInterface* tab = GetTabAtIndex(i);
-@@ -4928,10 +6426,26 @@
+@@ -5232,10 +6730,26 @@
      tabs.push_back(tab);
    }
  
@@ -3313,7 +3302,7 @@
  
    contents_data_->CreateSplit(split_id, tabs, visual_data);
    selection_model_.InvalidateListSelectionModel(base::PassKey<TabStripModel>());
-@@ -5155,6 +6669,16 @@
+@@ -5468,6 +6982,16 @@
        continue;
      }
  
@@ -3330,7 +3319,7 @@
      // Otherwise, grouping is valid if the destination is not in the middle of a
      // different group.
      std::optional<tab_groups::TabGroupId> destination_group =
-@@ -5233,6 +6757,64 @@
+@@ -5546,6 +7070,64 @@
    }
  }
  
@@ -3395,7 +3384,7 @@
  void TabStripModel::MoveTabsAndSetPropertiesImpl(
      const std::vector<int>& indices,
      int destination_index,
-@@ -5243,24 +6825,19 @@
+@@ -5556,24 +7138,19 @@
    }
  
    static constexpr tabs::TabCollection::TypeEnumSet kRetainCollectionTypes = {
@@ -3424,8 +3413,8 @@
 +                     kRetainCollectionTypes));
  }
  
- void TabStripModel::AddToReadLaterImpl(const std::vector<int>& indices) {
-@@ -5329,6 +6906,23 @@
+ void TabStripModel::AddToReadLaterImpl(
+@@ -5651,6 +7228,23 @@
      tabs::TabInterface::DetachReason tab_detach_reason,
      int index_before_any_removals) {
    tabs::TabModel* const tab_to_remove = GetTabModelAtIndex(index);
@@ -3449,7 +3438,7 @@
    const std::optional<tab_groups::TabGroupId> old_group =
        tab_to_remove->GetGroup();
    std::optional<int> next_selected_index =
-@@ -5389,6 +6983,23 @@
+@@ -5711,6 +7305,23 @@
                           std::nullopt);
    }
  
@@ -3473,7 +3462,7 @@
    return old_data;
  }
  
-@@ -5481,13 +7092,15 @@
+@@ -5803,13 +7414,15 @@
  void TabStripModel::MoveTabsToIndexImpl(
      const std::vector<int>& tab_indices,
      int destination_index,
@@ -3491,7 +3480,7 @@
  
    const int pinned_tab_count = IndexOfFirstNonPinnedTab();
    const bool pin = IsTabPinned(tab_indices[0]);
-@@ -5501,12 +7114,116 @@
+@@ -5823,12 +7436,116 @@
    CHECK(all_tabs_pinned || all_tabs_unpinned);
    CHECK(std::ranges::is_sorted(tab_indices));
  
@@ -3609,7 +3598,7 @@
  }
  
  void TabStripModel::TabGroupStateChanged(
-@@ -5615,6 +7332,10 @@
+@@ -5927,6 +7644,10 @@
  
    // Send the notifications for the root collection.
    contents_data_->DispatchPendingNotifications();
@@ -3620,7 +3609,7 @@
  
    if (empty()) {
      return;
-@@ -5778,13 +7499,31 @@
+@@ -6090,13 +7811,31 @@
  std::vector<TabStripModel::MoveNotification>
  TabStripModel::PrepareTabsToMoveToIndex(const std::vector<int>& tab_indices,
                                          int destination_index) {
@@ -3654,7 +3643,7 @@
    for (std::pair<int, int> move : moved_indices) {
      if (move.first != move.second) {
        FixOpeners(move.first);
-@@ -5859,6 +7598,14 @@
+@@ -6171,6 +7910,14 @@
  }
  
  int TabStripModel::SetTabPinnedImpl(int index, bool pinned) {
@@ -3669,7 +3658,7 @@
    if (pinned && selection_model_.focused_group().has_value()) {
      had_pinned_tabs_in_focus_session_ = true;
    }
-@@ -5890,7 +7637,7 @@
+@@ -6202,7 +7949,7 @@
        tab_indices, destination_index,
        base::BindOnce(&tabs::TabStripCollection::MoveTabsRecursive,
                       base::Unretained(contents_data_.get()), tab_indices,
@@ -3680,7 +3669,7 @@
  
 --- a/chrome/browser/ui/tabs/tab_strip_model.h
 +++ b/chrome/browser/ui/tabs/tab_strip_model.h
-@@ -36,6 +36,9 @@
+@@ -37,6 +37,9 @@
  #include "chrome/browser/ui/tabs/tab_strip_scrubbing_metrics.h"
  #include "chrome/browser/ui/tabs/tab_strip_user_gesture_details.h"
  #include "components/sessions/core/session_id.h"
@@ -3690,7 +3679,7 @@
  #include "components/tab_groups/tab_group_id.h"
  #include "components/tab_groups/tab_group_visual_data.h"
  #include "components/tabs/public/tab_collection.h"
-@@ -97,7 +100,8 @@
+@@ -98,7 +101,8 @@
  struct DetachedTabCollection {
    DetachedTabCollection(
        std::variant<std::unique_ptr<tabs::TabGroupTabCollection>,
@@ -3700,7 +3689,7 @@
        std::optional<int> active_index,
        bool pinned_);
    DetachedTabCollection(const DetachedTabCollection&) = delete;
-@@ -105,7 +109,8 @@
+@@ -106,7 +110,8 @@
    ~DetachedTabCollection();
    DetachedTabCollection(DetachedTabCollection&&);
    std::variant<std::unique_ptr<tabs::TabGroupTabCollection>,
@@ -3710,7 +3699,7 @@
        collection_;
    // Store the index of tab that was active in the detached group.
    std::optional<int> active_index_;
-@@ -200,6 +205,7 @@
+@@ -201,6 +206,7 @@
  class TabStripModel {
   public:
    using TabIterator = tabs::TabCollection::TabIterator;
@@ -3718,7 +3707,7 @@
    using iterator = TabIterator;
    using const_iterator = TabIterator;
    using reverse_iterator = std::reverse_iterator<TabIterator>;
-@@ -331,6 +337,21 @@
+@@ -332,6 +338,21 @@
    // CloseWebContentsAt() when a WebContents* is already available.
    void CloseWebContents(content::WebContents* contents, uint32_t close_types);
  
@@ -3740,7 +3729,7 @@
    // Closes the WebContents at the specified index. This causes the
    // WebContents to be destroyed, but it may not happen immediately.
    // `close_types` is a bitmask of CloseTypes.
-@@ -422,8 +443,10 @@
+@@ -423,8 +444,10 @@
    // index were 3, then the result would be [b c A f D F]. A, being pinned, can
    // move no further than index 2. The non-pinned tabs are moved to the target
    // index + selected-pinned tab-count (3 + 1).
@@ -3753,7 +3742,7 @@
  
    // Moves all tabs in `group` to `to_index`. This has no checks to make sure
    // the position is valid for a group to move to.
-@@ -721,6 +744,127 @@
+@@ -719,6 +742,127 @@
    // maintain their group and pin properties.
    void RemoveSplit(split_tabs::SplitTabId split_id);
  
@@ -3881,7 +3870,7 @@
    TabGroupModel* group_model() const { return group_model_.get(); }
  
    bool SupportsTabGroups() const { return group_model_.get() != nullptr; }
-@@ -815,6 +959,14 @@
+@@ -865,6 +1009,14 @@
    std::vector<tab_groups::TabGroupId> GetGroupsDestroyedFromRemovingIndices(
        const std::vector<int>& indices) const;
  
@@ -3896,7 +3885,7 @@
    // Returns a list of the group ids that are going to be deleted if a given
    // list of tabs are removed.
    std::vector<tab_groups::TabGroupId> GetGroupsDestroyedFromRemovingTabs(
-@@ -944,6 +1096,65 @@
+@@ -990,6 +1142,65 @@
    // Temporary private API.
    FRIEND_TEST_ALL_PREFIXES(TabStripModelTest, FindGroupIdFor);
  
@@ -3962,7 +3951,7 @@
    struct DetachNotifications;
    struct MoveNotification {
      int initial_index;
-@@ -1045,6 +1256,15 @@
+@@ -1099,6 +1310,15 @@
    // This also sends any group related notification.
    void NotifySplitTabAttached(tabs::SplitTabCollection* split_collection);
  
@@ -3978,7 +3967,7 @@
    // Detaches the tab at the specified `index` from this strip.
    // `web_contents_remove_reason` is used to indicate to observers what is going
    // to happen to the WebContents (i.e. deleted or reinserted into another tab
-@@ -1324,9 +1544,11 @@
+@@ -1398,9 +1618,11 @@
    // Similar to `MoveTabToIndexImpl` but this is used for multiple tabs either
    // being moved or having their group updated. `tab_indices` should be sorted.
    // Tabs are inserted at `destination_index` after they are removed.
@@ -4094,7 +4083,7 @@
  ////////////////////////////////////////////////////////////////////////////////
  // TabStripModelObserver
  //
-@@ -387,6 +464,8 @@
+@@ -390,6 +467,8 @@
  
  void TabStripModelObserver::OnSplitTabChanged(const SplitTabChange& change) {}
  
@@ -4237,7 +4226,7 @@
  ////////////////////////////////////////////////////////////////////////////////
  //
  // TabStripModelObserver
-@@ -586,6 +683,9 @@
+@@ -591,6 +688,9 @@
    // The `change` provides details of the change to split tab.
    virtual void OnSplitTabChanged(const SplitTabChange& change);
  
@@ -4249,9 +4238,9 @@
    // TabStripModel, for example...
 --- a/chrome/browser/ui/tabs/tab_strip_model_unittest.cc
 +++ b/chrome/browser/ui/tabs/tab_strip_model_unittest.cc
-@@ -8713,3 +8713,544 @@
-   EXPECT_EQ(TabStripModel::kNoTab,
-             tabstrip()->GetIndexOfWebContents(contents_to_close));
+@@ -9400,3 +9400,544 @@
+   delegate()->SetBrowserWindowInterface(nullptr);
+   tabstrip()->CloseAllTabs();
  }
 +
 +TEST_F(TabStripModelTest, MoveNestedUsesRemainingTreeDestination) {
@@ -4901,7 +4890,7 @@
    base::RepeatingCallbackList<void(bool)> on_resizing_changed_callback_list_;
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -1197,6 +1197,10 @@
+@@ -1199,6 +1199,10 @@
        prefs::kHeliumZenModeTopChromePinned,
        base::BindRepeating(&BrowserView::OnZenModeTopChromePinnedPrefChanged,
                            base::Unretained(this)));
@@ -4912,7 +4901,7 @@
    UpdateFullscreenAllowedFromPolicy(CanFullscreen());
  
    WebUIContentsPreloadManager::GetInstance()->WarmupForBrowser(browser_.get());
-@@ -1635,6 +1639,11 @@
+@@ -1651,6 +1655,11 @@
    return controller && controller->IsTabStripRightAligned();
  }
  
@@ -4924,7 +4913,7 @@
  bool BrowserView::ShouldDrawWebAppFrameToolbar() const {
    return !IsUnframedModeEnabled() &&
           GetFrameView()->ShouldShowWebAppFrameToolbar();
-@@ -1952,6 +1961,16 @@
+@@ -1968,6 +1977,16 @@
      return;
    }
  
@@ -4943,7 +4932,7 @@
    if (floating == zen_uncollapsed_tab_strip_) {
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
-@@ -364,6 +364,9 @@
+@@ -371,6 +371,9 @@
    // Returns whether vertical tabs are aligned to the right edge.
    bool IsVerticalTabStripRightAligned() const;
  
@@ -4996,7 +4985,7 @@
      "pinned_tab_container_view.h",
      "root_tab_collection_node.h",
      "split_tab_view.h",
-@@ -36,6 +37,7 @@
+@@ -38,6 +39,7 @@
      "//chrome/browser/ui/views/tabs/groups",
      "//chrome/browser/ui/views/tabs/shared",
      "//components/performance_manager",
@@ -5004,7 +4993,7 @@
      "//components/tabs:impl",
      "//ui/base/metadata",
      "//ui/gfx/geometry",
-@@ -48,6 +50,7 @@
+@@ -52,6 +54,7 @@
      "dragged_tabs_container.cc",
      "helium_pinned_tab_container_view_vertical_layout.cc",
      "horizontal_tab_style_views.cc",
@@ -5012,7 +5001,7 @@
      "horizontal_tab_style_views.h",
      "pinned_tab_container_view.cc",
      "pinned_tab_container_view_horizontal_layout.cc",
-@@ -99,6 +102,7 @@
+@@ -103,6 +106,7 @@
    deps = [
      "//base:i18n",
      "//cc/paint",
@@ -5020,7 +5009,7 @@
      "//chrome/app/theme:theme_resources",
      "//chrome/browser/ui/helium:helium_layout_state_controller",
      "//chrome/browser/ui/views/helium:native_frame_materials",
-@@ -149,6 +153,7 @@
+@@ -152,6 +156,7 @@
      "//components/contextual_tasks/public:feature_list",
      "//components/performance_manager",
      "//components/tab_groups",
@@ -5028,7 +5017,7 @@
      "//components/tabs:impl",
      "//content/public/browser",
      "//skia",
-@@ -181,6 +186,7 @@
+@@ -184,6 +189,7 @@
    public_deps = [
      ":common",
      "//chrome/browser/ui/tabs/alert:tab_alert",
@@ -5036,7 +5025,7 @@
      "//chrome/browser/ui/views/tabs/dragging",
      "//chrome/browser/ui/views/tabs/hovercard",
      "//components/sessions",
-@@ -216,6 +222,7 @@
+@@ -219,6 +225,7 @@
      "//chrome/browser/ui/animation",
      "//chrome/browser/ui/browser_window",
      "//chrome/browser/ui/tabs:tab_menu",
@@ -5046,7 +5035,7 @@
      "//chrome/browser/ui/views/frame:base_tab_strip_region_view",
 --- a/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc
 +++ b/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc
-@@ -15,12 +15,17 @@
+@@ -16,13 +16,18 @@
  #include "chrome/browser/ui/layout_constants.h"
  #include "chrome/browser/ui/tabs/tab_style.h"
  #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
@@ -5056,6 +5045,7 @@
 +#include "chrome/browser/ui/views/tabs/common/tab_group_view.h"
  #include "chrome/browser/ui/views/tabs/common/tab_strip_collection_controller.h"
  #include "chrome/browser/ui/views/tabs/common/tab_strip_utils.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_strip_view.h"
  #include "chrome/browser/ui/views/tabs/dragging/drag_session_data.h"
 +#include "chrome/browser/ui/views/tabs/dragging/tab_drag_context.h"
  #include "chrome/browser/ui/views/tabs/dragging/tab_drag_target.h"
@@ -5064,7 +5054,7 @@
  #include "content/public/browser/navigation_controller.h"
  #include "ui/compositor/layer.h"
  #include "ui/gfx/geometry/point.h"
-@@ -32,6 +37,25 @@
+@@ -35,6 +40,25 @@
  
  namespace {
  
@@ -5090,7 +5080,7 @@
  // Calculates the offset of the source dragged view (i.e. the main view being
  // dragged) from the mouse.
  gfx::Vector2d GetSourceViewOffsetFromMouse(
-@@ -101,6 +125,30 @@
+@@ -113,6 +137,30 @@
  
  DraggedTabsContainer& DraggedTabsContainer::GetTabDragTarget(
      const gfx::Point& point_in_screen) {
@@ -5121,7 +5111,7 @@
    return *this;
  }
  
-@@ -108,6 +156,11 @@
+@@ -120,6 +168,11 @@
      TabDragTarget::DragController& drag_controller,
      const gfx::Point& point_in_screen) {
    last_drag_point_in_screen_ = point_in_screen;
@@ -5133,7 +5123,7 @@
    if (drag_controller.GetAttachedContext() !=
        GetDragHandler().GetDragContext()) {
      // Do nothing until the drag attaches to this window's context.
-@@ -116,13 +169,24 @@
+@@ -128,13 +181,24 @@
  
    // Used to determine whether the layout should snap into position without
    // animating at the end of this drag cycle.
@@ -5158,7 +5148,7 @@
    return GetDragHandler().GetDragContext();
  }
  
-@@ -153,6 +217,9 @@
+@@ -167,6 +231,9 @@
  }
  
  void DraggedTabsContainer::OnTabDragExited(const gfx::Point& point_in_screen) {
@@ -5168,7 +5158,7 @@
    ResetDragState();
    auto* scroll_view = GetScrollViewForContainer();
    CHECK(scroll_view);
-@@ -163,6 +230,9 @@
+@@ -177,6 +244,9 @@
    // By the time `OnTabDragEnded()` is invoked, `TabDragHandler::IsDragging()`
    // is already false, so explicitly allow layout animations for the dragged
    // views to animate into their final slots.
@@ -5178,7 +5168,7 @@
    auto animate_layout =
        collection_node_->GetController()->ScopedAnimateLayout();
    ResetDragState();
-@@ -172,13 +242,34 @@
+@@ -186,13 +256,34 @@
  }
  
  bool DraggedTabsContainer::CanDropTab() {
@@ -5215,7 +5205,7 @@
  
    // We don't need to snap any views here, since the layout manager already
    // skips animating dragged views.
-@@ -201,7 +292,8 @@
+@@ -215,7 +306,8 @@
    }
    const gfx::Point point_in_container = views::View::ConvertPointFromScreen(
        base::to_address(host_view_), last_drag_point_in_screen_);
@@ -5225,7 +5215,7 @@
      UpdateDraggingViewTransforms(point_in_container);
      return;
    }
-@@ -218,8 +310,16 @@
+@@ -232,8 +324,16 @@
      return;
    }
  
@@ -5244,7 +5234,7 @@
      dragged_view_observations_.RemoveObservation(observed_view);
    }
  }
-@@ -280,12 +380,16 @@
+@@ -295,12 +395,16 @@
    gfx::Rect dragged_bounds_in_container =
        GetDraggingViewsBoundsAtPointClamped(point_in_container);
  
@@ -5265,7 +5255,7 @@
  
    // Build the map of dragging views to their offset between their position at
    // the start of the drag, and the position they're expected to be at this
-@@ -295,6 +399,12 @@
+@@ -310,6 +414,12 @@
    for (const auto& [dragging_view, visual_data] : dragging_views_) {
      auto start_offset_from_source =
          drag_handler.GetOffsetFromSourceAtDragStart(dragging_view);
@@ -5278,7 +5268,7 @@
      auto target_offset_from_source =
          GetDraggingViewPositionForBounds(
              dragging_view, dragged_bounds_in_container, visual_data.offset) -
-@@ -350,9 +460,8 @@
+@@ -366,9 +476,8 @@
          GetDragHandler().GetDraggedViewForAttachedView(attached_view);
      CHECK(dragging_view);
  
@@ -5290,7 +5280,7 @@
      if (dragging_views_.contains(dragging_view)) {
        // It's possible that multiple dragged tabs map to the same dragged view
        // (e.g., split tabs). Skip the duplicates.
-@@ -362,20 +471,30 @@
+@@ -378,20 +487,30 @@
      const bool is_source_view = dragging_view == source_dragged_view;
      const auto* dragging_view_layout =
          target_layout.GetLayoutFor(dragging_view);
@@ -5325,7 +5315,7 @@
                                      is_source_view);
          break;
        default:
-@@ -390,6 +509,30 @@
+@@ -406,6 +525,30 @@
      std::for_each(attached_views.begin(), attached_views.end(),
                    add_view_to_layout);
    }
@@ -5356,7 +5346,7 @@
  }
  
  void DraggedTabsContainer::AddViewToDragLayout(views::View* dragging_view,
-@@ -501,8 +644,31 @@
+@@ -551,8 +694,31 @@
    gfx::Transform transform;
    const gfx::Vector2d position = GetDraggingViewPositionForBounds(
        dragged_view, bounding_box_for_point, visual_data.offset);
@@ -5390,7 +5380,7 @@
  
    dragged_view->SetTransform(transform);
  }
-@@ -617,6 +783,24 @@
+@@ -677,6 +843,24 @@
    };
  }
  
@@ -5415,7 +5405,7 @@
  bool DraggedTabsContainer::IsHorizontalDragSupported() const {
    return drag_axes_ != DragAxes::kVerticalOnly;
  }
-@@ -677,6 +861,11 @@
+@@ -740,6 +924,11 @@
  
  void DraggedTabsContainer::ResetCollectionNode() {
    collection_node_ = nullptr;
@@ -5427,7 +5417,7 @@
  }
  
  std::vector<const views::View*> DraggedTabsContainer::GetDraggingViews() const {
-@@ -712,24 +901,54 @@
+@@ -775,24 +964,54 @@
  
    TabDragHandler& drag_handler = GetDragHandler();
    const views::ProposedLayout& drag_layout = GetLayoutForDrag();
@@ -5487,7 +5477,7 @@
    // Whether the loop below saw the dragged view(s). Once the dragged view
    // was seen, the bounds of the later views must be adjusted to discount the
    // size of the dragged view.
-@@ -764,8 +983,9 @@
+@@ -827,8 +1046,9 @@
        }
  
        const int row_y = child_layout.bounds.y();
@@ -5499,7 +5489,7 @@
      }
  
      // If the dragged view was already seen, then discount its size from
-@@ -780,10 +1000,113 @@
+@@ -843,10 +1063,113 @@
      const int midpoint_y = adjusted_child_center_y + (dragged_height / 2);
  
      if (dragged_center_y < midpoint_y) {
@@ -5640,8 +5630,8 @@
    base::CallbackListSubscription RegisterWillDestroyCallback(
        base::OnceClosure callback) final;
  
-@@ -95,12 +99,19 @@
-   gfx::Rect GetDraggingViewsBounds() const;
+@@ -102,12 +106,19 @@
+       const gfx::Point& point_in_container) const;
  
   protected:
 +  struct HorizontalAnchor {
@@ -5660,7 +5650,7 @@
    };
  
    // How much wider than the dragged view the squashed drag layout is.
-@@ -111,6 +122,8 @@
+@@ -118,6 +129,8 @@
    std::optional<DraggedViewVisualData> GetVisualDataForDraggedView(
        const views::View& view) const;
  
@@ -5669,7 +5659,7 @@
    // Returns whether the two rects overlap by at least the provided minimums for
    // each axis.
    // E.g, if only `min_x_overlap` is provided, then this will return true
-@@ -217,12 +230,27 @@
+@@ -223,12 +236,27 @@
  
    std::vector<const views::View*> GetDraggingViews() const;
  
@@ -5699,7 +5689,7 @@
  
    // This is a helper method for grid-like layout (i.e. when horizontal
    // dragging in the tab strip is supported), which finds the node that
-@@ -280,6 +308,8 @@
+@@ -290,6 +318,8 @@
  
    // True while resetting drag state in ResetDragState().
    bool is_resetting_drag_state_ = false;
@@ -5960,9 +5950,9 @@
 +  }
 +  return nullptr;
 +}
-+void NestedTabView::UpdateTargetLayoutForDrag(
++void NestedTabView::SnapViewsToTargetLayout(
 +    const std::vector<const views::View*>& views_to_snap) {
-+  layout_manager_->ResetViewsToTargetLayout(views_to_snap);
++  layout_manager_->SnapViewsToTargetLayout(views_to_snap);
 +}
 +const views::ProposedLayout& NestedTabView::GetLayoutForDrag() const {
 +  return layout_manager_->target_layout();
@@ -6041,7 +6031,7 @@
 +  bool ShouldSnapToTarget(const views::View& view) const override;
 +  bool ShouldAnimateOpacityForAddAndRemove(const views::View& view) const override;
 +  views::ScrollView* GetScrollViewForContainer() const override;
-+  void UpdateTargetLayoutForDrag(
++  void SnapViewsToTargetLayout(
 +      const std::vector<const views::View*>& views_to_snap) override;
 +  const views::ProposedLayout& GetLayoutForDrag() const override;
 +  const TabCollectionNode* GetCollectionNodeFromView(
@@ -6075,7 +6065,7 @@
  #include "chrome/browser/ui/views/tabs/common/tab_drag_handler.h"
  #include "chrome/browser/ui/views/tabs/common/tab_group_view.h"
  #include "chrome/browser/ui/views/tabs/common/tab_strip_collection_controller.h"
-@@ -57,6 +60,8 @@
+@@ -58,6 +61,8 @@
  }
  
  void RootTabCollectionNode::Reset() {
@@ -6084,7 +6074,7 @@
    tab_strip_model_->Root()->RemoveObserver(this);
    tab_strip_model_->RemoveObserver(this);
    Deinitialize();
-@@ -105,6 +110,10 @@
+@@ -106,6 +111,10 @@
          ->AddNewChild(GetPassKey(), child, position.index,
                        /*perform_initialization=*/insert_from_detached);
    }
@@ -6092,10 +6082,10 @@
 +  for (auto handle : handles) {
 +    ScheduleActiveNestedTabRevealForNode(GetNodeForHandle(handle));
 +  }
+   UpdateAccessibleTabIndices();
    on_children_added_callback_list_.Notify(handles);
  }
- 
-@@ -184,6 +193,10 @@
+@@ -187,6 +196,10 @@
    }
  
    TabCollectionNode* final_moved_node = GetNodeForHandle(moved_node_handle);
@@ -6103,10 +6093,10 @@
 +    // Ownership can change without changing selection or even the flat index.
 +    ScheduleActiveNestedTabRevealForNode(final_moved_node);
 +  }
+   UpdateAccessibleTabIndices();
    on_child_moved_callback_list_.Notify(final_moved_node);
  }
- 
-@@ -228,9 +241,75 @@
+@@ -232,9 +245,75 @@
      selected_tabs_ = selected_tabs;
    }
  
@@ -6182,7 +6172,7 @@
  void RootTabCollectionNode::OnTabWillBeAdded() {
    GetController()->GetDragHandler().OnTabWillBeAdded();
  }
-@@ -266,6 +345,24 @@
+@@ -270,6 +349,24 @@
    }
  }
  
@@ -6218,7 +6208,7 @@
  #include "base/containers/flat_set.h"
  #include "base/memory/raw_ptr.h"
  #include "base/scoped_observation.h"
-@@ -73,15 +75,21 @@
+@@ -73,6 +75,7 @@
    void OnTabWillBeAdded() override;
    void OnTabWillBeRemoved(tabs::TabInterface* tab, int index) override;
    void OnTabGroupChanged(const TabGroupChange& change) override;
@@ -6226,9 +6216,10 @@
    void OnTabGroupFocusChanged(
        std::optional<tab_groups::TabGroupId> new_focused_group_id,
        std::optional<tab_groups::TabGroupId> old_focused_group_id) override;
- 
+@@ -81,9 +84,14 @@
    void NotifyTabSelectionChanged(
        const std::set<tabs::TabInterface*>& changed_tabs);
+   void UpdateAccessibleTabIndices();
 +  void ScheduleActiveNestedTabRevealForNode(const TabCollectionNode* node);
 +  void ScheduleActiveNestedTabReveal(tabs::TabHandle tab_handle);
 +  void RevealPendingActiveNestedTab();
@@ -6255,7 +6246,7 @@
  #include "chrome/browser/ui/views/tabs/common/pinned_tab_container_view.h"
  #include "chrome/browser/ui/views/tabs/common/split_tab_view.h"
  #include "chrome/browser/ui/views/tabs/common/tab_group_view.h"
-@@ -37,6 +39,8 @@
+@@ -38,6 +40,8 @@
          return TabCollectionNode::Type::GROUP;
        case tabs::TabCollection::Type::SPLIT:
          return TabCollectionNode::Type::SPLIT;
@@ -6264,7 +6255,7 @@
      }
    }
    CHECK(std::holds_alternative<tabs::ConstDanglingUntriagedTabInterface>(
-@@ -108,6 +112,8 @@
+@@ -86,6 +90,8 @@
        return std::make_unique<SplitTabView>(node_for_view);
      case Type::GROUP:
        return std::make_unique<TabGroupView>(node_for_view);
@@ -6275,7 +6266,7 @@
    }
 --- a/chrome/browser/ui/views/tabs/common/tab_collection_node.h
 +++ b/chrome/browser/ui/views/tabs/common/tab_collection_node.h
-@@ -31,7 +31,7 @@
+@@ -32,7 +32,7 @@
   public:
    // Keep the same as TabCollection::Type with a tab.
    // LINT.IfChange(TYPE)
@@ -6299,7 +6290,7 @@
  #include "base/functional/bind.h"
  #include "base/notreached.h"
  #include "base/types/to_address.h"
-@@ -31,6 +35,8 @@
+@@ -34,6 +38,8 @@
  #include "chrome/browser/ui/views/tabs/dragging/tab_drag_controller.h"
  #include "chrome/browser/ui/views/tabs/shared/tab_strip_types.h"
  #include "components/tab_groups/tab_group_id.h"
@@ -6308,7 +6299,7 @@
  #include "components/tabs/public/split_tab_collection.h"
  #include "components/tabs/public/split_tab_data.h"
  #include "components/tabs/public/tab_collection.h"
-@@ -84,6 +90,11 @@
+@@ -86,6 +92,11 @@
    switch (container_node.type()) {
      case TabCollectionNode::Type::GROUP:
        return TabGroupDataFromNode(container_node).ListTabs();
@@ -6320,7 +6311,7 @@
      case TabCollectionNode::Type::PINNED:
        return gfx::Range(0, tab_strip_model.IndexOfFirstNonPinnedTab());
      case TabCollectionNode::Type::UNPINNED:
-@@ -102,9 +113,40 @@
+@@ -104,9 +115,40 @@
      const auto& group = TabGroupDataFromNode(container_node);
      return group.id();
    }
@@ -6361,7 +6352,7 @@
  // Returns the index for insertion before the given collection node.
  int GetInsertionIndexForNode(const TabCollectionNode& node,
                               const TabStripModel& tab_strip_model) {
-@@ -128,6 +170,12 @@
+@@ -130,6 +172,12 @@
      const auto* split_data = split_collection->data();
      gfx::Range range = split_data->GetIndexRange();
      return range.start();
@@ -6374,7 +6365,7 @@
    }
    NOTREACHED() << "Unsupported Tab Collection Node";
  }
-@@ -161,9 +209,17 @@
+@@ -166,9 +214,17 @@
  
    DragInitData drag_init_data;
    switch (node.type()) {
@@ -6394,7 +6385,7 @@
      case TabCollectionNode::Type::GROUP:
        drag_init_data = GetDragInitDataForGroupHeaderDrag(node);
        break;
-@@ -279,6 +335,30 @@
+@@ -284,6 +340,30 @@
    return drag_init_data;
  }
  
@@ -6425,7 +6416,7 @@
  std::map<tab_groups::TabGroupId, views::View*>
  TabDragHandler::GetFullySelectedGroups(
      const std::vector<tabs::TabInterface*>& selected_tabs) {
-@@ -369,7 +449,14 @@
+@@ -374,7 +454,14 @@
  
    int target_index;
    std::optional<tab_groups::TabGroupId> target_group_id;
@@ -6441,7 +6432,7 @@
      // If dragging into a group, then either put the dragged tabs into the
      // start/end if the source dragged tab is before/after the group, or move
      // all dragged tabs to the source dragged tab's position if it's already
-@@ -406,10 +493,29 @@
+@@ -411,10 +498,29 @@
        ++num_dragged_tabs_before_target;
      }
    }
@@ -6472,7 +6463,7 @@
  }
  
  TabDragContext* TabDragHandler::GetDragContext() {
-@@ -469,6 +575,21 @@
+@@ -474,6 +580,21 @@
      const tabs::TabInterface* tab = tab_view->GetTabInterface();
      CHECK(tab);
  
@@ -6494,7 +6485,7 @@
      if (auto group_id = tab->GetGroup();
          group_id && drag_controller_->GetSessionData().dragging_groups.contains(
                          *group_id)) {
-@@ -686,6 +807,10 @@
+@@ -772,6 +893,10 @@
    return drag_controller_.get();
  }
  
@@ -6505,7 +6496,7 @@
  void TabDragHandler::OwnDragController(
      std::unique_ptr<TabDragController> controller) {
    drag_controller_ = std::move(controller);
-@@ -696,7 +821,87 @@
+@@ -782,7 +907,87 @@
  }
  
  void TabDragHandler::DestroyDragController() {
@@ -6593,7 +6584,7 @@
  }
  
  void TabDragHandler::StartedDragging(const std::vector<views::View*>& views) {
-@@ -764,6 +969,8 @@
+@@ -861,6 +1066,8 @@
  }
  
  void TabDragHandler::DraggedTabsDetached() {
@@ -6601,8 +6592,8 @@
 +  SetPendingNestIntoTarget(std::nullopt);
    expand_on_hover_lock_.reset();
    scroll_synchronizers_.clear();
- }
-@@ -772,6 +979,56 @@
+   detached_drag_range_ = gfx::Range();
+@@ -870,6 +1077,56 @@
    expand_on_hover_lock_.reset();
    scroll_synchronizers_.clear();
  
@@ -6659,7 +6650,7 @@
    if (!drag_controller_) {
      return;
    }
-@@ -861,8 +1118,11 @@
+@@ -968,9 +1225,12 @@
  }
  
  void TabDragHandler::ResetDragState() {
@@ -6667,11 +6658,12 @@
 +  pending_nest_drop_ = false;
    drag_controller_.reset();
    scroll_synchronizers_.clear();
+   detached_drag_range_ = gfx::Range();
 +  SetPendingNestIntoTarget(std::nullopt);
  }
  
- bool TabDragHandler::HandleDraggedTabsIntoPosition(
-@@ -887,9 +1147,31 @@
+ void TabDragHandler::InvalidateContainerLayouts() {
+@@ -1010,9 +1270,31 @@
    target_index =
        std::clamp(target_index, container_start_index, container_end_index);
  
@@ -6703,7 +6695,7 @@
    for (const TabDragData& tab_drag_data : drag_session_data.tab_drag_data_) {
      if (!tab_drag_data.contents) {
        continue;
-@@ -903,32 +1185,80 @@
+@@ -1026,32 +1308,80 @@
        are_dragged_tabs_in_target_group = false;
      }
  
@@ -6807,7 +6799,7 @@
  #include "components/tab_groups/tab_group_id.h"
  #include "components/tabs/public/tab_interface.h"
  #include "content/public/browser/web_contents.h"
-@@ -137,6 +139,7 @@
+@@ -148,6 +150,7 @@
        const views::View* header_view) const override;
    TabStripModel* GetTabStripModel() override;
    TabDragController* GetDragController() override;
@@ -6815,8 +6807,8 @@
    void OwnDragController(
        std::unique_ptr<TabDragController> controller) override;
    std::unique_ptr<TabDragController> ReleaseDragController() override;
-@@ -144,6 +147,9 @@
-   void StartedDragging(const std::vector<views::View*>& views) override;
+@@ -157,6 +160,9 @@
+                                     const gfx::Point& point_in_screen) override;
    void DraggedTabsDetached() override;
    void StoppedDragging() override;
 +  void AcceptPendingNestDrop() override;
@@ -6825,7 +6817,7 @@
    void SetDragControllerCallbackForTesting(
        base::OnceCallback<void(TabDragController*)> callback) override;
    TabDragPositioningDelegate* GetPositioningDelegate() override;
-@@ -178,6 +184,8 @@
+@@ -191,6 +197,8 @@
    DragInitData GetDragInitDataForTabDrag(TabCollectionNode& source_node);
    DragInitData GetDragInitDataForGroupHeaderDrag(
        TabCollectionNode& source_node);
@@ -6834,7 +6826,7 @@
    std::map<tab_groups::TabGroupId, views::View*> GetFullySelectedGroups(
        const std::vector<tabs::TabInterface*>& selected_tabs);
  
-@@ -186,6 +194,20 @@
+@@ -199,6 +207,20 @@
    const TabCollectionNode* GetNodeForTabGroup(
        const tab_groups::TabGroupId& group_id) const;
  
@@ -6855,18 +6847,18 @@
    // Resets member variables that track a drag being managed by this handler.
    void ResetDragState();
  
-@@ -193,6 +215,8 @@
-   // was not initiated by a group header.
-   std::optional<tab_groups::TabGroupId> GetDraggingGroupHeaderId() const;
+@@ -209,6 +231,8 @@
+   // Invalidates the pinned and unpinned container layouts.
+   void InvalidateContainerLayouts();
  
 +  std::optional<nested_tabs::NestedTabId> GetDraggingNestedId() const;
 +
    const raw_ref<TabStripModel> tab_strip_model_;
    const raw_ref<TabCollectionNode> root_node_;
    const raw_ref<TabStripRegionView> tab_strip_region_view_;
-@@ -207,6 +231,13 @@
-   std::vector<std::unique_ptr<views::ScrollView::ScopedScrollSynchronizer>>
-       scroll_synchronizers_;
+@@ -229,6 +253,13 @@
+   // detached window.
+   gfx::Range detached_drag_range_;
  
 +  // See SetPendingNestIntoTarget.
 +  std::optional<tabs::TabHandle> pending_nest_into_target_;
@@ -6880,15 +6872,15 @@
  
 --- a/chrome/browser/ui/views/tabs/common/tab_group_view.cc
 +++ b/chrome/browser/ui/views/tabs/common/tab_group_view.cc
-@@ -15,6 +15,7 @@
- #include "chrome/browser/ui/views/frame/browser_view.h"
+@@ -19,6 +19,7 @@
+ #include "chrome/browser/ui/views/tabs/common/child_view_targeter_delegate.h"
  #include "chrome/browser/ui/views/tabs/common/dragged_tabs_container.h"
  #include "chrome/browser/ui/views/tabs/common/split_tab_view.h"
 +#include "chrome/browser/ui/views/tabs/common/nested_tab_view.h"
  #include "chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.h"
  #include "chrome/browser/ui/views/tabs/common/tab_collection_node.h"
  #include "chrome/browser/ui/views/tabs/common/tab_group_header_view.h"
-@@ -418,6 +419,8 @@
+@@ -540,6 +541,8 @@
      return tab_view->collection_node();
    } else if (auto* split_tab_view = views::AsViewClass<SplitTabView>(&view)) {
      return split_tab_view->collection_node();
@@ -6897,7 +6889,7 @@
    }
    return nullptr;
  }
-@@ -459,6 +462,10 @@
+@@ -581,6 +584,10 @@
      gfx::Point loc_in_child =
          views::View::ConvertPointToTarget(this, view, loc_in_group);
  
@@ -6938,15 +6930,15 @@
      case TabCollectionNode::Type::UNPINNED:
 --- a/chrome/browser/ui/views/tabs/common/tab_strip_collection_controller.cc
 +++ b/chrome/browser/ui/views/tabs/common/tab_strip_collection_controller.cc
-@@ -12,6 +12,7 @@
+@@ -16,6 +16,7 @@
  #include "base/metrics/histogram_functions.h"
  #include "base/metrics/user_metrics.h"
  #include "base/metrics/user_metrics_action.h"
 +#include "chrome/browser/profiles/profile.h"
  #include "chrome/browser/sessions/session_restore.h"
  #include "chrome/browser/tab_group_sync/tab_group_sync_service_factory.h"
- #include "chrome/browser/ui/browser_command_controller.h"
-@@ -29,6 +30,8 @@
+ #include "chrome/browser/ui/animation/browser_animation_controller.h"
+@@ -35,6 +36,8 @@
  #include "chrome/browser/ui/tabs/tab_menu_model_delegate.h"
  #include "chrome/browser/ui/tabs/tab_strip_model.h"
  #include "chrome/browser/ui/tabs/tab_strip_model_delegate.h"
@@ -6954,8 +6946,8 @@
 +#include "chrome/browser/ui/tabs/tab_strip_user_gesture_details.h"
  #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
  #include "chrome/browser/ui/ui_features.h"
- #include "chrome/browser/ui/views/frame/browser_frame_view.h"
-@@ -47,6 +50,7 @@
+ #include "chrome/browser/ui/views/animations/focus_mode_animations.h"
+@@ -54,6 +57,7 @@
  #include "chrome/grit/generated_resources.h"
  #include "components/tab_groups/tab_group_id.h"
  #include "components/tabs/public/tab_collection_types.h"
@@ -6963,7 +6955,7 @@
  #include "components/tabs/public/tab_context_menu_command.h"
  #include "components/tabs/public/tab_group.h"
  #include "components/tabs/public/tab_interface.h"
-@@ -105,6 +109,11 @@
+@@ -125,6 +129,11 @@
    }
  }
  
@@ -6975,8 +6967,8 @@
  int TabStripCollectionController::GetTabCount() const {
    return model_->count();
  }
-@@ -503,6 +512,38 @@
-                                       collection_node->view()->GetWidget());
+@@ -554,6 +563,38 @@
+                                 TabActivationTypes::kContextMenu);
  }
  
 +void TabStripCollectionController::SetSubtreeCollapsed(
@@ -7016,15 +7008,15 @@
    auto* group_header_view =
 --- a/chrome/browser/ui/views/tabs/common/tab_strip_collection_controller.h
 +++ b/chrome/browser/ui/views/tabs/common/tab_strip_collection_controller.h
-@@ -17,6 +17,7 @@
- #include "chrome/browser/ui/views/tabs/shared/tab_strip_types.h"
+@@ -21,6 +21,7 @@
  #include "chrome/browser/ui/views/tabs/tab/tab_context_menu_controller.h"
+ #include "components/tab_groups/tab_group_color.h"
  #include "components/tab_groups/tab_group_id.h"
 +#include "components/nested_tabs/nested_tab_id.h"
  #include "ui/base/models/list_selection_model.h"
  
- class BrowserFrameView;
-@@ -57,6 +58,7 @@
+ class BrowserAnimationController;
+@@ -63,6 +64,7 @@
    ~TabStripCollectionController() override;
  
    int GetTabCount() const;
@@ -7032,7 +7024,7 @@
    const tabs::TabInterface* GetActiveTab() const;
    const TabCollectionNode* GetAdjacentTab(
        const tabs::TabInterface* tab_interface,
-@@ -91,6 +93,8 @@
+@@ -107,6 +109,8 @@
                            const gfx::Point& point,
                            ui::mojom::MenuSourceType source_type);
    void ShowGroupEditorBubble(const TabCollectionNode* group_node);
@@ -7041,7 +7033,7 @@
    std::unique_ptr<views::Widget> ShowGroupEditorBubble(
        const tab_groups::TabGroupId& group_id,
        views::View* anchor_view,
-@@ -152,6 +156,9 @@
+@@ -177,6 +181,9 @@
    [[nodiscard]] base::AutoReset<bool> ScopedAnimateLayout();
    bool ShouldAnimateLayout() const;
  
@@ -7053,7 +7045,7 @@
    bool IsContextMenuCommandChecked(
 --- a/chrome/browser/ui/views/tabs/common/tab_strip_layout_utils.cc
 +++ b/chrome/browser/ui/views/tabs/common/tab_strip_layout_utils.cc
-@@ -10,6 +10,7 @@
+@@ -11,6 +11,7 @@
  #include "chrome/browser/ui/tabs/tab_style.h"
  #include "chrome/browser/ui/views/tabs/common/split_tab_view.h"
  #include "chrome/browser/ui/views/tabs/common/tab_group_style.h"
@@ -7061,7 +7053,7 @@
  #include "chrome/browser/ui/views/tabs/common/tab_group_view.h"
  #include "chrome/browser/ui/views/tabs/common/tab_view.h"
  #include "chrome/browser/ui/views/tabs/tab_style_views.h"
-@@ -152,6 +153,9 @@
+@@ -172,6 +173,9 @@
    if (const auto* group_view = views::AsViewClass<TabGroupView>(child)) {
      return group_view->GetCrossoverWidth();
    }
@@ -7073,7 +7065,7 @@
  
 --- a/chrome/browser/ui/views/tabs/common/tab_strip_view.cc
 +++ b/chrome/browser/ui/views/tabs/common/tab_strip_view.cc
-@@ -307,6 +307,7 @@
+@@ -494,6 +494,7 @@
        }
        case TabCollectionNode::Type::SPLIT:
        case TabCollectionNode::Type::GROUP:
@@ -7113,7 +7105,7 @@
  #include "chrome/browser/ui/tabs/tab_style.h"
  #include "chrome/browser/ui/tabs/vertical_tab_strip_state.h"
  #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
-@@ -70,6 +79,7 @@
+@@ -69,6 +78,7 @@
  #include "third_party/skia/include/core/SkPath.h"
  #include "third_party/skia/include/core/SkPathBuilder.h"
  #include "third_party/skia/include/core/SkRRect.h"
@@ -7121,7 +7113,7 @@
  #include "ui/accessibility/ax_enums.mojom-shared.h"
  #include "ui/base/l10n/l10n_util.h"
  #include "ui/base/metadata/metadata_impl_macros.h"
-@@ -102,6 +112,7 @@
+@@ -101,6 +111,7 @@
  
  namespace {
  constexpr int kFocusRingInset = 0.0f;
@@ -7166,16 +7158,23 @@
      should_create_underline =
          (glic::GlicEnabling::IsProfileEligible(profile) ||
           contextual_tasks::IsContextualTasksUIEnabled() ||
-@@ -507,6 +537,8 @@
+@@ -528,6 +558,7 @@
      }
+     hover_controller_->Show(style);
    }
- 
 +  icon_->SetDimmed(ChevronState().has_value());
-+
    UpdateColors();
    UpdateZOrder();
    InvalidateLayout();
-@@ -976,6 +1008,16 @@
+@@ -545,6 +576,7 @@
+   if (hover_controller_) {
+     hover_controller_->Hide(style);
+   }
++  icon_->SetDimmed(ChevronState().has_value());
+   UpdateColors();
+   UpdateZOrder();
+   InvalidateLayout();
+@@ -1028,6 +1060,16 @@
    layer()->SetIsFastRoundedCorner(true);
  }
  
@@ -7192,7 +7191,7 @@
  void TabView::OnThemeChanged() {
    views::View::OnThemeChanged();
    UpdateColors();
-@@ -1091,11 +1133,19 @@
+@@ -1143,11 +1185,19 @@
  
    // Clear all observers and subscriptions immediately to prevent any callback
    // execution during the rest of this cleanup.
@@ -7212,7 +7211,7 @@
    collection_node_ = nullptr;
  
    if (hover_card_controller && hover_card_controller->target_tab() == this) {
-@@ -1112,6 +1162,7 @@
+@@ -1164,6 +1214,7 @@
    // Update the callbacks for the buttons so that we don't call anything that
    // needs the node.
    close_button_->SetCallback(base::RepeatingClosure(base::DoNothing()));
@@ -7220,7 +7219,7 @@
  
    layout_manager()->OnTabClosing();
  }
-@@ -1129,6 +1180,59 @@
+@@ -1181,6 +1232,60 @@
    }
  }
  
@@ -7277,10 +7276,11 @@
 +  return views::View::HandleAccessibleAction(action_data);
 +}
 +
++
  void TabView::OnFrameActiveStateChanged() {
    UpdateColors();
  }
-@@ -1157,15 +1261,34 @@
+@@ -1209,15 +1314,34 @@
    tabs::TabInterface* tab = const_cast<tabs::TabInterface*>(GetTabInterface());
    CHECK(tab);
  
@@ -7318,7 +7318,7 @@
    SetSelection(tab->IsSelected());
    UpdateTabData(tab_data_observer_->tab_data());
  
-@@ -1289,12 +1412,37 @@
+@@ -1345,12 +1469,37 @@
    close_button_->SetColors(colors);
    alert_indicator_->OnParentTabButtonColorChanged();
  
@@ -7365,8 +7365,8 @@
 +#include "chrome/browser/ui/tabs/tab_strip_prefs.h"
  #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
  #include "chrome/browser/ui/views/tabs/hovercard/hover_card_anchor_target.h"
- #include "chrome/browser/ui/views/tabs/shared/tab_strip_types.h"
-@@ -21,11 +22,14 @@
+ #include "chrome/browser/ui/views/tabs/hovercard/hover_card_update_type.h"
+@@ -22,11 +23,14 @@
  #include "chrome/browser/ui/views/tabs/tab/tab_context_menu_controller.h"
  #include "chrome/common/buildflags.h"
  #include "components/performance_manager/public/freezing/freezing.h"
@@ -7381,7 +7381,7 @@
  #include "ui/views/layout/layout_manager_base.h"
  #include "ui/views/masked_targeter_delegate.h"
  #include "ui/views/view.h"
-@@ -36,6 +40,7 @@
+@@ -37,6 +41,7 @@
  class TabCollectionNode;
  class TabIcon;
  class TabTitle;
@@ -7389,7 +7389,7 @@
  class TabStyleViews;
  
  namespace base {
-@@ -125,6 +130,14 @@
+@@ -128,6 +133,14 @@
    views::BubbleAnchor GetAnchor() override;
    views::BubbleBorder::Arrow GetAnchorPosition() const override;
  
@@ -7404,7 +7404,7 @@
   private:
    friend class TabViewVerticalLayout;
    friend class TabViewHorizontalLayout;
-@@ -143,6 +156,8 @@
+@@ -146,6 +159,8 @@
    void OnGestureEvent(ui::GestureEvent* event) override;
    void PaintChildren(const views::PaintInfo& info) override;
    void OnPaint(gfx::Canvas* canvas) override;
@@ -7413,7 +7413,7 @@
    void AddedToWidget() override;
    void RemovedFromWidget() override;
    void OnFocus() override;
-@@ -173,11 +188,15 @@
+@@ -176,11 +191,15 @@
    void ResetCollectionNode();
  
    void UpdateAccessibleName();
@@ -7429,7 +7429,7 @@
    void OnTabDataChanged(TabChangeType change_type, const tabs::TabData& data);
    void SetSelection(bool selected);
    void UpdateTabData(const tabs::TabData& tab);
-@@ -229,6 +248,7 @@
+@@ -232,6 +251,7 @@
    const raw_ptr<TabIcon> icon_;
    const raw_ptr<AlertIndicatorButton> alert_indicator_;
    const raw_ptr<TabCloseButton> close_button_;
@@ -7437,7 +7437,7 @@
    raw_ptr<glic::TabUnderlineView> glic_tab_underline_view_ = nullptr;
  
    base::CallbackListSubscription node_destroyed_subscription_;
-@@ -238,6 +258,9 @@
+@@ -241,6 +261,9 @@
    base::CallbackListSubscription ax_name_changed_subscription_;
    base::CallbackListSubscription tab_data_changed_subscription_;
  
@@ -7447,7 +7447,7 @@
    tabs::TabData tab_data_;
    bool active_ = false;
    bool selected_ = false;
-@@ -247,6 +270,20 @@
+@@ -250,6 +273,20 @@
    bool pinned_ = false;
    bool shift_pressed_on_mouse_down_ = false;
    bool should_fill_background_tab_color_ = false;
@@ -7550,15 +7550,15 @@
    // Some icons have larger sizes to account for decoration. Make a distinction
 --- a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.cc
 +++ b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.cc
-@@ -9,6 +9,7 @@
- #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
+@@ -17,6 +17,7 @@
+ #include "chrome/browser/ui/views/animations/focus_mode_animations.h"
  #include "chrome/browser/ui/views/tabs/common/dragged_tabs_container.h"
  #include "chrome/browser/ui/views/tabs/common/split_tab_view.h"
 +#include "chrome/browser/ui/views/tabs/common/nested_tab_view.h"
  #include "chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.h"
  #include "chrome/browser/ui/views/tabs/common/tab_collection_node.h"
  #include "chrome/browser/ui/views/tabs/common/tab_drag_handler.h"
-@@ -229,6 +230,10 @@
+@@ -362,6 +363,10 @@
      gfx::Point loc_in_child =
          views::View::ConvertPointToTarget(this, view, loc_in_container);
  
@@ -7569,7 +7569,7 @@
      // If the drag is over the margins from the edges of the tab, then
      // consider this drag as a before/after rather than over.
      constexpr double kDragOverMargins = 0.2;
-@@ -283,7 +288,8 @@
+@@ -416,7 +421,8 @@
  
  bool UnpinnedTabContainerView::ShouldSnapToTarget(
      const views::View& child_view) const {
@@ -7579,7 +7579,7 @@
  }
  
  bool UnpinnedTabContainerView::ShouldAnimateLayout() {
-@@ -347,6 +353,13 @@
+@@ -558,6 +564,13 @@
    const views::ProposedLayout& target_layout = layout_manager_->target_layout();
    const bool is_horizontal = orientation_ == TabStripOrientation::kHorizontal;
    for (const views::ChildLayout& layout : target_layout.child_layouts) {
@@ -7593,7 +7593,7 @@
      if (!layout.visible || IsViewDragging(*layout.child_view)) {
        continue;
      }
-@@ -356,13 +369,13 @@
+@@ -567,13 +580,13 @@
      }
  
      if (group_view->IsGroupFocused()) {
@@ -7601,24 +7601,24 @@
 +      return group_view->GetTabDragTarget(point_in_screen);
      }
  
+     const gfx::Rect group_bounds = GetMirroredRect(layout.bounds);
      if (group_view->IsHandlingDrag()) {
-       if (ShouldDragRemainInGroup(*group_view, layout.bounds,
-                                   point_in_screen)) {
+       if (ShouldDragRemainInGroup(*group_view, group_bounds, point_in_screen)) {
 -        return *group_view;
 +        return group_view->GetTabDragTarget(point_in_screen);
        } else {
          return *this;
        }
-@@ -381,7 +394,7 @@
-                             : std::nullopt,
-               is_horizontal ? std::nullopt
-                             : std::make_optional(required_overlap_amount))) {
--        return *group_view;
-+        return group_view->GetTabDragTarget(point_in_screen);
+@@ -594,7 +607,7 @@
+                               : std::nullopt,
+                 is_horizontal ? std::nullopt
+                               : std::make_optional(required_overlap_amount))) {
+-          return *group_view;
++          return group_view->GetTabDragTarget(point_in_screen);
+         }
        }
      } else if (is_horizontal
-                    ? (group_bounds.x() <= point_in_container.x() &&
-@@ -391,7 +404,7 @@
+@@ -607,7 +620,7 @@
        // If neither the group or this container are handling a drag and the drag
        // point falls in the group (e.g. when starting the drag), then use the
        // group.
@@ -7627,7 +7627,7 @@
      }
    }
    return *this;
-@@ -444,6 +457,8 @@
+@@ -663,6 +676,8 @@
      return group_view->collection_node();
    } else if (auto* split_tab_view = views::AsViewClass<SplitTabView>(&view)) {
      return split_tab_view->collection_node();
@@ -7754,7 +7754,7 @@
  #include "components/tabs/public/tab_interface.h"
  #include "components/viz/common/frame_sinks/copy_output_result.h"
  #include "content/public/browser/render_widget_host_view.h"
-@@ -85,6 +88,7 @@
+@@ -86,6 +89,7 @@
  #include "ui/views/interaction/element_tracker_views.h"
  #include "ui/views/view.h"
  #include "ui/views/view_tracker.h"
@@ -7762,7 +7762,7 @@
  #include "ui/views/widget/native_widget.h"
  #include "ui/views/widget/widget.h"
  
-@@ -539,8 +543,32 @@
+@@ -540,8 +544,32 @@
  
    const TabStripModel* tab_strip_model =
        ref->source_context_->GetTabStripModel();
@@ -7796,7 +7796,7 @@
      const tab_groups::TabGroupId group_id = *source_header_group_id;
      const std::optional<tab_groups::TabGroupId> active_group_id =
          tab_strip_model->GetActiveTab()->GetGroup();
-@@ -586,6 +614,38 @@
+@@ -587,6 +615,38 @@
          static_cast<float>(offset_from_source_view.y()) /
          source_view->height());
    }
@@ -7835,7 +7835,7 @@
    ref->initial_selection_model_ = std::move(initial_selection_model);
  
    ref->window_finder_ = std::make_unique<WindowFinder>();
-@@ -1316,9 +1376,32 @@
+@@ -1329,9 +1389,32 @@
    }
  }
  
@@ -7868,7 +7868,7 @@
    CHECK(ShouldDragWindowUsingSystemDnD());
    CHECK(ui::ResourceBundle::HasSharedInstance());
    current_state_ = DragState::kDraggingUsingSystemDnD;
-@@ -1332,9 +1415,9 @@
+@@ -1345,9 +1428,9 @@
  
    system_drag_and_drop_session_running_ = true;
  
@@ -7881,7 +7881,7 @@
      // When dragging all of a window's tabs, we just hide that window instead of
      // creating a new hidden one. On some platforms (e.g. Wayland) the drag and
      // drop session must be started before hiding the window, so defer until the
-@@ -1601,6 +1684,12 @@
+@@ -1614,6 +1697,12 @@
          collection_indices =
              attached_context_->GetTabStripModel()->InsertDetachedTabGroupAt(
                  std::move(*detached_tab_collection), index);
@@ -7894,7 +7894,7 @@
        } else {
          collection_indices =
              attached_context_->GetTabStripModel()->InsertDetachedSplitTabAt(
-@@ -1826,8 +1915,11 @@
+@@ -1836,8 +1925,11 @@
  TabDragController::Liveness
  TabDragController::DetachIntoNewBrowserAndRunMoveLoop(
      gfx::Point point_in_screen) {
@@ -7908,14 +7908,16 @@
      // All the tabs in a browser are being dragged but all the tabs weren't
      // initially being dragged. For this to happen the user would have to
      // start dragging a set of tabs, the other tabs close, then detach.
-@@ -1912,16 +2004,18 @@
-       can_release_capture_ ? ReleaseCapture::kReleaseCapture
-                            : ReleaseCapture::kDontReleaseCapture;
- #endif
+@@ -1926,17 +2018,19 @@
+   // `GetTabStripDraggableBounds()` is valid.
+   dragged_widget->LayoutRootViewIfNecessary();
+ 
 +  TabDragContext* const previous_context = attached_context_;
    TabDragContext* new_context =
 -      attached_context_->GetContextForNewBrowser(dragged_browser_view);
+-  new_context->PrepareForDetachedWindowDrag(attached_context_, point_in_screen);
 +      previous_context->GetContextForNewBrowser(dragged_browser_view);
++  new_context->PrepareForDetachedWindowDrag(previous_context, point_in_screen);
    DetachAndAttachToNewContext(release_capture, new_context);
  
    if (ShouldDragWindowUsingSystemDnD()) {
@@ -7933,7 +7935,7 @@
    }
  
    if (attached_context_->GetPositioningDelegate()) {
-@@ -2250,34 +2344,118 @@
+@@ -2268,34 +2362,118 @@
                                            drag_data_.tab_drag_data_);
    }
  
@@ -8076,7 +8078,7 @@
        }
      }
    }
-@@ -2292,14 +2470,32 @@
+@@ -2310,14 +2488,32 @@
      OnContextDraggedTabsDetached();
    }
  
@@ -8169,7 +8171,7 @@
  
  bool NetworkStateIsAnimated(tabs::TabNetworkState network_state) {
    return network_state != tabs::TabNetworkState::kNone &&
-@@ -254,6 +255,10 @@
+@@ -255,6 +256,10 @@
      return;
    }
  
@@ -8180,7 +8182,7 @@
    gfx::Rect icon_bounds(
        GetMirroredXWithWidthInView(contents_bounds.x(), gfx::kFaviconSize),
        contents_bounds.y() +
-@@ -272,6 +277,10 @@
+@@ -273,6 +278,10 @@
    if (GetShowingLoadingAnimation()) {
      PaintLoadingAnimation(canvas, icon_bounds);
    }
@@ -8191,7 +8193,7 @@
  }
  
  void TabIcon::OnBoundsChanged(const gfx::Rect& previous_bounds) {
-@@ -525,6 +534,8 @@
+@@ -526,6 +535,8 @@
  }
  
  void TabIcon::UpdateThrobber() {
@@ -8200,7 +8202,7 @@
    TRACE_EVENT0("ui", "TabIcon::UpdateThrobber");
    base::ScopedUmaHistogramTimer timer(
        "Tab.Icon.UpdateThrobber.Time",
-@@ -558,6 +569,13 @@
+@@ -559,6 +570,13 @@
    }
  }
  
@@ -8216,7 +8218,7 @@
      return;
 --- a/chrome/browser/ui/views/tabs/tab/tab_icon.h
 +++ b/chrome/browser/ui/views/tabs/tab/tab_icon.h
-@@ -92,6 +92,9 @@
+@@ -96,6 +96,9 @@
    void ResizeDiscardIndicatorRadiusForWidth(int width);
    void OnDiscardRingTreatmentEnabledChanged();
  
@@ -8226,7 +8228,7 @@
   protected:
    class CrashAnimation;
    friend CrashAnimation;
-@@ -210,6 +213,8 @@
+@@ -214,6 +217,8 @@
  
    bool is_monochrome_favicon_ = false;
  
@@ -8289,7 +8291,7 @@
  
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-@@ -649,6 +649,10 @@
+@@ -610,6 +610,10 @@
        {"browserLayoutCompact", IDS_SETTINGS_BROWSER_LAYOUT_COMPACT},
        {"browserLayoutVertical", IDS_SETTINGS_BROWSER_LAYOUT_VERTICAL},
        {"tabStripRightAlign", IDS_SETTINGS_TAB_STRIP_RIGHT_ALIGN},
@@ -8315,7 +8317,7 @@
        return mojom::Data::NewUnpinnedTabCollection(std::move(unpinned_tabs));
 --- a/chrome/common/pref_names.h
 +++ b/chrome/common/pref_names.h
-@@ -634,6 +634,14 @@
+@@ -527,6 +527,14 @@
  inline constexpr char kHeliumVerticalRightAligned[] =
      "helium.browser.vertical_right_aligned";
  
@@ -9085,7 +9087,7 @@
  
 --- a/components/sessions/core/tab_restore_service.h
 +++ b/components/sessions/core/tab_restore_service.h
-@@ -101,6 +101,15 @@
+@@ -117,6 +117,15 @@
    // Invoked when the split did not fully close.
    virtual void SplitCloseStopped(const split_tabs::SplitTabId& id) = 0;
  
@@ -9112,7 +9114,7 @@
  #include <string>
  #include <utility>
  #include <vector>
-@@ -130,6 +132,42 @@
+@@ -131,6 +133,42 @@
    }
  }
  
@@ -9155,7 +9157,7 @@
  // Maps LiveTabs for saved groups that bypassed AddRestoredTab.
  void MapSavedGroupTabsToLiveTabs(
      LiveTabContext* context,
-@@ -284,6 +322,15 @@
+@@ -329,6 +367,15 @@
      }
    }
  
@@ -9171,7 +9173,7 @@
    // Save the Window as well as the Tab if this is the last tab of an app
    // browser to ensure the tab will reopen in the correct app window.
    if (context && context->GetTabCount() == 1 &&
-@@ -506,6 +553,80 @@
+@@ -599,6 +646,80 @@
    return split;
  }
  
@@ -9252,7 +9254,7 @@
  void TabRestoreServiceHelper::ClearEntries() {
    if (observer_) {
      observer_->OnClearEntries();
-@@ -516,6 +637,10 @@
+@@ -609,6 +730,10 @@
  
  bool TabRestoreServiceHelper::DeleteFromTab(const DeletionPredicate& predicate,
                                              Tab* tab) {
@@ -9263,7 +9265,7 @@
    // TODO(dullweber): Change to DCHECK() when this is tested to be true.
    CHECK(ValidateTab(*tab));
    std::vector<SerializedNavigationEntry> new_navigations;
-@@ -967,6 +1092,15 @@
+@@ -1060,6 +1185,15 @@
        if (restored_tab) {
          live_tabs.push_back(restored_tab->GetWeakPtr());
        }
@@ -9279,7 +9281,7 @@
        context->ShowBrowserWindow();
        break;
      }
-@@ -1080,6 +1214,7 @@
+@@ -1173,6 +1307,7 @@
                                      restored_tab_map);
  
          ReconstructSplits(context, window_split_tabs, restored_tab_map);
@@ -9287,7 +9289,7 @@
  
          // Batch restoration can select a group's first tab instead of the saved
          // selection. Reuse the split mapping; if the group's size changed and
-@@ -1190,13 +1325,16 @@
+@@ -1283,13 +1418,16 @@
                }
              }
  
@@ -9305,7 +9307,7 @@
        } else {
          // 1. Restore a single tab from the group.
          auto it = std::find_if(
-@@ -1586,6 +1724,38 @@
+@@ -1684,6 +1822,38 @@
      }
  
      tab->extra_data = context->GetExtraDataForTab(tab->tabstrip_index);
@@ -9321,13 +9323,13 @@
 +    const std::vector<std::unique_ptr<Tab>>& children,
 +    SessionID live_parent_id,
 +    LiveTabContext* context,
-+    WindowOpenDisposition disposition,
++    ui::mojom::WindowOpenDisposition disposition,
 +    std::vector<base::WeakPtr<LiveTab>>* live_tabs,
 +    bool is_restoring_group_or_window) {
 +  for (const auto& child : children) {
 +    LiveTab* restored_child = nullptr;
 +    context = RestoreTab(*child, context,
-+                         WindowOpenDisposition::kNewBackgroundTab,
++                         ui::mojom::WindowOpenDisposition::kNewBackgroundTab,
 +                         sessions::tab_restore::TAB, &restored_child,
 +                         is_restoring_group_or_window, live_parent_id);
 +    if (!restored_child) {
@@ -9344,21 +9346,22 @@
    }
  }
  
-@@ -1595,26 +1765,33 @@
-     WindowOpenDisposition disposition,
+@@ -1693,29 +1863,36 @@
+     ui::mojom::WindowOpenDisposition disposition,
      sessions::tab_restore::Type session_restore_type,
      LiveTab** live_tab,
 -    bool is_restoring_group_or_window) {
 +    bool is_restoring_group_or_window,
 +    std::optional<SessionID> parent_override) {
    LiveTab* restored_tab;
--  if (disposition == WindowOpenDisposition::kCurrentTab && context) {
-+  if (!parent_override && disposition == WindowOpenDisposition::kCurrentTab &&
-+      context) {
+-  if (disposition == ui::mojom::WindowOpenDisposition::kCurrentTab && context) {
++  if (!parent_override &&
++      disposition == ui::mojom::WindowOpenDisposition::kCurrentTab && context) {
      restored_tab = context->ReplaceRestoredTab(tab);
    } else {
 -    // We only respect the tab's original browser if there's no disposition.
--    if (disposition == WindowOpenDisposition::kUnknown && tab.browser_id) {
+-    if (disposition == ui::mojom::WindowOpenDisposition::kUnknown &&
+-        tab.browser_id) {
 -      context = client_->FindLiveTabContextWithID(
 -          SessionID::FromSerializedValue(tab.browser_id));
 -    }
@@ -9366,10 +9369,12 @@
 -    // Restore a grouped tab into its original group, even if the group has
 -    // since been moved to a different context. If the original group doesn't
 -    // exist any more, fall back to using the tab's original browser.
--    if (tab.group.has_value()) {
+-    const std::optional<tab_groups::TabGroupId> group =
+-        tab.group.has_value() ? tab.group : tab.ephemeral_group;
+-    if (group.has_value()) {
 -      // TODO: This needs to look at the saved id.
 -      LiveTabContext* group_context =
--          client_->FindLiveTabContextWithGroup(tab.group.value());
+-          client_->FindLiveTabContextWithGroup(group.value());
 -      if (group_context) {
 -        context = group_context;
 +    // browser_id and group still name the pre-close window. A subtree restore
@@ -9377,7 +9382,8 @@
 +    // the child in a different strip and Nest() would use the wrong indices.
 +    if (!parent_override.has_value()) {
 +      // We only respect the tab's original browser if there's no disposition.
-+      if (disposition == WindowOpenDisposition::kUnknown && tab.browser_id) {
++      if (disposition == ui::mojom::WindowOpenDisposition::kUnknown &&
++          tab.browser_id) {
 +        context = client_->FindLiveTabContextWithID(
 +            SessionID::FromSerializedValue(tab.browser_id));
 +      }
@@ -9385,34 +9391,37 @@
 +      // Restore a grouped tab into its original group, even if the group has
 +      // since been moved to a different context. If the original group doesn't
 +      // exist any more, fall back to using the tab's original browser.
-+      if (tab.group.has_value()) {
++      const std::optional<tab_groups::TabGroupId> group =
++          tab.group.has_value() ? tab.group : tab.ephemeral_group;
++      if (group.has_value()) {
 +        // TODO: This needs to look at the saved id.
 +        LiveTabContext* group_context =
-+            client_->FindLiveTabContextWithGroup(tab.group.value());
++            client_->FindLiveTabContextWithGroup(group.value());
 +        if (group_context) {
 +          context = group_context;
 +        }
        }
      }
  
-@@ -1623,7 +1800,8 @@
-     // |context| will be NULL in cases where one isn't already available (eg,
+@@ -1725,7 +1902,8 @@
      // when invoked on Mac OS X with no windows open). In this case, create a
      // new browser into which we restore the tabs.
--    if (context && disposition != WindowOpenDisposition::kNewWindow) {
-+    if (context && (parent_override ||
-+                    disposition != WindowOpenDisposition::kNewWindow)) {
+     if (context &&
+-        disposition != ui::mojom::WindowOpenDisposition::kNewWindow) {
++        (parent_override ||
++         disposition != ui::mojom::WindowOpenDisposition::kNewWindow)) {
        tab_index = tab.tabstrip_index;
      } else {
        context = client_->CreateLiveTabContext(
-@@ -1642,10 +1820,10 @@
+@@ -1744,11 +1922,11 @@
        tab_index = context->GetTabCount();
      }
  
 -    restored_tab = context->AddRestoredTab(
 +    restored_tab = context->AddRestoredTabWithParent(
          tab, tab_index,
-         /*select=*/disposition != WindowOpenDisposition::kNewBackgroundTab,
+         /*select=*/disposition !=
+             ui::mojom::WindowOpenDisposition::kNewBackgroundTab,
 -        is_restoring_group_or_window, session_restore_type);
 +        is_restoring_group_or_window, session_restore_type, parent_override);
    }
@@ -9420,17 +9429,17 @@
    client_->OnTabRestored(
 --- a/components/sessions/core/tab_restore_service_helper.h
 +++ b/components/sessions/core/tab_restore_service_helper.h
-@@ -109,6 +109,9 @@
+@@ -114,6 +114,9 @@
                               const split_tabs::SplitTabId& id);
    void GroupClosed(const tab_groups::TabGroupId& group);
    void GroupCloseStopped(const tab_groups::TabGroupId& group);
 +  void CreateHistoricalNestedSubtree(LiveTabContext* context, int parent_index);
 +  void NestedSubtreeClosed(SessionID parent_id);
 +  void NestedSubtreeCloseStopped(SessionID parent_id);
-   void SplitClosed(const split_tabs::SplitTabId& id);
-   void SplitCloseStopped(const split_tabs::SplitTabId& id);
-   void ClearEntries();
-@@ -164,6 +167,22 @@
+   void PromoteEphemeralTabGroup(
+       const tab_groups::TabGroupId& group_id,
+       const tab_groups::TabGroupVisualData& visual_data);
+@@ -179,6 +182,22 @@
                     LiveTabContext* context,
                     LiveTab* live_tab);
  
@@ -9441,7 +9450,7 @@
 +  void RestoreSubtreeChildren(const std::vector<std::unique_ptr<Tab>>& children,
 +                              SessionID live_parent_id,
 +                              LiveTabContext* context,
-+                              WindowOpenDisposition disposition,
++                              ui::mojom::WindowOpenDisposition disposition,
 +                              std::vector<base::WeakPtr<LiveTab>>* live_tabs,
 +                              bool is_restoring_group_or_window);
 +
@@ -9453,20 +9462,20 @@
    // This is a helper function for RestoreEntryById() for restoring a single
    // tab. If |context| is NULL, this creates a new window for the entry. This
    // returns the LiveTabContext into which the tab was restored. |disposition|
-@@ -175,12 +194,14 @@
+@@ -190,12 +209,14 @@
    // belongs to.
    // |is_restoring_group_or_window| indicates if the tab is being restored
    // alongside other tabs inside the same group or window.
 -  LiveTabContext* RestoreTab(const Tab& tab,
 -                             LiveTabContext* context,
--                             WindowOpenDisposition disposition,
+-                             ui::mojom::WindowOpenDisposition disposition,
 -                             sessions::tab_restore::Type session_restore_type,
 -                             LiveTab** live_tab,
 -                             bool is_restoring_group_or_window);
 +  LiveTabContext* RestoreTab(
 +      const Tab& tab,
 +      LiveTabContext* context,
-+      WindowOpenDisposition disposition,
++      ui::mojom::WindowOpenDisposition disposition,
 +      sessions::tab_restore::Type session_restore_type,
 +      LiveTab** live_tab,
 +      bool is_restoring_group_or_window,
@@ -9474,7 +9483,7 @@
  
    // This is a helper function for RestoreEntryById(). Restores a single entry
    // from the `window`. The entry to restore is denoted by `id` and can either
-@@ -313,6 +334,8 @@
+@@ -328,6 +349,8 @@
    // Maps SplitTabId to the specific SessionIDs participating in the closure.
    std::map<split_tabs::SplitTabId, std::set<SessionID>> closing_split_tabs_;
  
@@ -9495,7 +9504,7 @@
  
  // Number of entries (not commands) before we clobber the file and write
  // everything.
-@@ -1083,10 +1086,34 @@
+@@ -1095,10 +1098,34 @@
      }
    }
  
@@ -9530,7 +9539,7 @@
  }
  
  // static
-@@ -1258,6 +1285,7 @@
+@@ -1270,6 +1297,7 @@
    std::vector<std::unique_ptr<tab_restore::Entry>> entries;
    // If non-null we're processing the navigations of this tab.
    tab_restore::Tab* current_tab = nullptr;
@@ -9538,7 +9547,7 @@
    // If non-null we're processing the tabs of this window. The int represents
    // the number of tabs left to process within the window.
    std::optional<std::pair<tab_restore::Window*, int>> current_window;
-@@ -1269,6 +1297,12 @@
+@@ -1281,6 +1309,12 @@
    std::optional<std::pair<tab_restore::Split*, int>> current_split;
    for (const auto& i : commands) {
      const SessionCommand& command = *i;
@@ -9551,7 +9560,7 @@
      switch (command.id()) {
        case kCommandRestoredEntry: {
          if (current_window.has_value() || current_group.has_value()) {
-@@ -1380,7 +1414,11 @@
+@@ -1392,7 +1426,11 @@
            payload.timestamp = 0;
          }
  
@@ -9564,7 +9573,7 @@
            DCHECK_EQ(current_group.has_value(), false);
            if (!current_window->first) {
              // We should have created a window already.
-@@ -1590,6 +1628,54 @@
+@@ -1602,6 +1640,54 @@
          break;
        }
  
@@ -9619,7 +9628,7 @@
        case kCommandSetTabSplitData: {
          if (!current_tab) {
            // Should be in a tab when we get this.
-@@ -1614,6 +1700,9 @@
+@@ -1626,6 +1712,9 @@
      }
    }
  
@@ -9629,7 +9638,7 @@
    // Post-process Group entries to populate their split_tabs mapping from tab
    // entries.
    for (auto& entry : entries) {
-@@ -1697,6 +1786,13 @@
+@@ -1709,6 +1798,13 @@
      splits[split_id] = std::move(split);
    }
  
@@ -9643,7 +9652,7 @@
    for (auto& i : session_window->tabs) {
      if (i->navigations.empty()) {
        continue;
-@@ -1720,6 +1816,17 @@
+@@ -1732,6 +1828,17 @@
        MaybeAddSplitToGroup(*groups[group_id.value()], tab);
      }
  
@@ -9661,7 +9670,7 @@
      tab.pinned = i->pinned;
      tab.navigations.swap(i->navigations);
      tab.current_navigation_index = i->current_navigation_index;
-@@ -1880,6 +1987,20 @@
+@@ -1904,6 +2011,20 @@
    helper_.SplitCloseStopped(id);
  }
  
@@ -9684,8 +9693,8 @@
  }
 --- a/components/sessions/core/tab_restore_service_impl.h
 +++ b/components/sessions/core/tab_restore_service_impl.h
-@@ -56,6 +56,10 @@
-   void GroupCloseStopped(const tab_groups::TabGroupId& group) override;
+@@ -62,6 +62,10 @@
+                              const base::Uuid& saved_group_id) override;
    void SplitClosed(const split_tabs::SplitTabId& id) override;
    void SplitCloseStopped(const split_tabs::SplitTabId& id) override;
 +  void CreateHistoricalNestedSubtree(LiveTabContext* context,
@@ -9728,10 +9737,10 @@
  // Represents a previously open tab.
  // If you add a new field that can allocate memory also add
  // it to the EstimatedMemoryUsage() implementation.
-@@ -150,6 +156,16 @@
- 
-   // True if `group` was an ephemeral tab group when the tab was closed.
-   bool is_group_ephemeral = false;
+@@ -152,6 +158,16 @@
+   // group when closed. Mutually exclusive with `group`. Cleared by
+   // `GroupClosed` or promoted to `group` by `PromoteEphemeralTabGroup`.
+   std::optional<tab_groups::TabGroupId> ephemeral_group;
 +
 +  SessionID original_live_id = SessionID::InvalidValue();
 +  std::optional<nested_tabs::NestedTabVisualData> nested_visual_data;

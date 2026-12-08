@@ -39,7 +39,7 @@
  </settings-section>
 --- a/chrome/browser/ui/browser_commands.cc
 +++ b/chrome/browser/ui/browser_commands.cc
-@@ -1398,6 +1398,44 @@
+@@ -1395,6 +1395,44 @@
  }
  #endif  // BUILDFLAG(IS_WIN)
  
@@ -84,7 +84,7 @@
  content::WebContents& NewTab(BrowserWindowInterface* browser,
                               NewTabTypes context) {
    if (context != NewTabTypes::kNoUserAction) {
-@@ -1423,8 +1461,11 @@
+@@ -1420,8 +1458,11 @@
  
    if (WindowFeatureController::From(browser)->SupportsWindowFeature(
            WindowFeatureController::WindowFeature::kFeatureTabStrip)) {
@@ -110,7 +110,7 @@
    registry->RegisterBooleanPref(prefs::kHeliumZenModeTopChromePinned, false);
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-@@ -656,6 +656,9 @@
+@@ -617,6 +617,9 @@
        {"closeTabAndChildren", IDS_SETTINGS_CLOSE_TAB_AND_CHILDREN},
        {"closeTabAndChildrenDescription",
         IDS_SETTINGS_CLOSE_TAB_AND_CHILDREN_DESCRIPTION},
@@ -122,7 +122,7 @@
        {"zenModePinSidebar", IDS_SETTINGS_ZEN_PIN_SIDEBAR},
 --- a/chrome/common/pref_names.h
 +++ b/chrome/common/pref_names.h
-@@ -642,6 +642,11 @@
+@@ -535,6 +535,11 @@
  inline constexpr char kHeliumCloseTabAndChildren[] =
      "helium.browser.close_tab_and_children";
  
