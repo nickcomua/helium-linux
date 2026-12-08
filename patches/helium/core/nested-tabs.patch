@@ -1,3 +1,18 @@
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -493,6 +493,12 @@
+       <message name="IDS_TAB_LOADING_TITLE" desc="The text to be displayed in the title of a tab before a title is discovered.">
+         Loading...
+       </message>
++      <message name="IDS_TAB_EXPAND_CHILD_TABS" desc="Accessible name of the button on a vertical tab that shows the tabs nested under it.">
++        Expand child tabs
++      </message>
++      <message name="IDS_TAB_COLLAPSE_CHILD_TABS" desc="Accessible name of the button on a vertical tab that hides the tabs nested under it.">
++        Collapse child tabs
++      </message>
+       <message name="IDS_HOVER_CARD_FILE_URL_SOURCE" desc="The text to be displayed in the source line of a hover card when viewing a local file.">
+         local or shared file
+       </message>
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
 @@ -381,6 +381,15 @@
@@ -7087,17 +7102,26 @@
  #include "chrome/browser/glic/browser_ui/tab_underline_view.h"
  #include "chrome/browser/glic/public/glic_enabling.h"
  #include "chrome/browser/themes/theme_properties.h"
-@@ -28,6 +33,9 @@
+@@ -28,6 +33,10 @@
  #include "chrome/browser/ui/tabs/tab_enums.h"
  #include "chrome/browser/ui/tabs/tab_muted_utils.h"
  #include "chrome/browser/ui/tabs/tab_strip_model.h"
++#include "components/tabs/public/nested_tab_data.h"
 +#include "chrome/browser/ui/tabs/tab_strip_prefs.h"
 +#include "chrome/browser/profiles/profile.h"
 +#include "chrome/common/pref_names.h"
  #include "chrome/browser/ui/tabs/tab_style.h"
  #include "chrome/browser/ui/tabs/vertical_tab_strip_state.h"
  #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
-@@ -102,6 +110,7 @@
+@@ -70,6 +79,7 @@
+ #include "third_party/skia/include/core/SkPath.h"
+ #include "third_party/skia/include/core/SkPathBuilder.h"
+ #include "third_party/skia/include/core/SkRRect.h"
++#include "ui/accessibility/ax_action_data.h"
+ #include "ui/accessibility/ax_enums.mojom-shared.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+@@ -102,6 +112,7 @@
  
  namespace {
  constexpr int kFocusRingInset = 0.0f;
@@ -7105,7 +7129,7 @@
  
  class TabHighlightPathGenerator : public views::HighlightPathGenerator {
   public:
-@@ -333,17 +342,36 @@
+@@ -333,17 +344,36 @@
                                base::Unretained(this)),
            // TODO(crbug.com/467733947): Hook up metrics logging callback.
            base::DoNothingAs<void(views::View*, const ui::MouseEvent&)>()))),
@@ -7142,7 +7166,7 @@
      should_create_underline =
          (glic::GlicEnabling::IsProfileEligible(profile) ||
           contextual_tasks::IsContextualTasksUIEnabled() ||
-@@ -507,6 +535,8 @@
+@@ -507,6 +537,8 @@
      }
    }
  
@@ -7151,7 +7175,7 @@
    UpdateColors();
    UpdateZOrder();
    InvalidateLayout();
-@@ -976,6 +1006,16 @@
+@@ -976,6 +1008,16 @@
    layer()->SetIsFastRoundedCorner(true);
  }
  
@@ -7168,7 +7192,7 @@
  void TabView::OnThemeChanged() {
    views::View::OnThemeChanged();
    UpdateColors();
-@@ -1091,11 +1131,19 @@
+@@ -1091,11 +1133,19 @@
  
    // Clear all observers and subscriptions immediately to prevent any callback
    // execution during the rest of this cleanup.
@@ -7188,7 +7212,7 @@
    collection_node_ = nullptr;
  
    if (hover_card_controller && hover_card_controller->target_tab() == this) {
-@@ -1112,6 +1160,7 @@
+@@ -1112,6 +1162,7 @@
    // Update the callbacks for the buttons so that we don't call anything that
    // needs the node.
    close_button_->SetCallback(base::RepeatingClosure(base::DoNothing()));
@@ -7196,7 +7220,67 @@
  
    layout_manager()->OnTabClosing();
  }
-@@ -1157,15 +1206,32 @@
+@@ -1129,6 +1180,59 @@
+   }
+ }
+ 
++void TabView::UpdateNestedAccessibility(const TabStripModel& model,
++                                        int index) {
++  views::ViewAccessibility& ax = GetViewAccessibility();
++  if (owned_nested_id_) {
++    if (nested_collapsed_) {
++      ax.SetIsCollapsed();
++    } else {
++      ax.SetIsExpanded();
++    }
++  } else {
++    ax.RemoveExpandCollapseState();
++  }
++  // The chevron only exists for tabs that have children.
++  views::ViewAccessibility& chevron_ax = chevron_->GetViewAccessibility();
++  chevron_ax.SetIsIgnored(!owned_nested_id_);
++  chevron_ax.SetName(l10n_util::GetStringUTF16(
++      nested_collapsed_ ? IDS_TAB_EXPAND_CHILD_TABS
++                        : IDS_TAB_COLLAPSE_CHILD_TABS));
++
++  if (orientation_ != TabStripOrientation::kVertical) {
++    return;
++  }
++  // Tree depth, starting at 1 for top-level tabs. Each step moves to the
++  // owner of the subtree the tab is in.
++  int level = 1;
++  std::optional<nested_tabs::NestedTabId> enclosing =
++      model.GetEnclosingNestedId(index);
++  while (enclosing && level < model.count()) {
++    ++level;
++    const nested_tabs::NestedTabData* data = model.GetNestingData(*enclosing);
++    const int owner_index =
++        data ? model.GetIndexOfTab(data->owner_tab().Get())
++             : TabStripModel::kNoTab;
++    if (owner_index == TabStripModel::kNoTab) {
++      break;
++    }
++    enclosing = model.GetEnclosingNestedId(owner_index);
++  }
++  ax.SetHierarchicalLevel(level);
++}
++
++bool TabView::HandleAccessibleAction(const ui::AXActionData& action_data) {
++  const bool expand = action_data.action == ax::mojom::Action::kExpand;
++  if ((expand || action_data.action == ax::mojom::Action::kCollapse) &&
++      collection_node_ && owned_nested_id_ &&
++      orientation_ == TabStripOrientation::kVertical) {
++    collection_node_->GetController()->SetSubtreeCollapsed(*owned_nested_id_,
++                                                           !expand);
++    return true;
++  }
++  return views::View::HandleAccessibleAction(action_data);
++}
++
+ void TabView::OnFrameActiveStateChanged() {
+   UpdateColors();
+ }
+@@ -1157,15 +1261,34 @@
    tabs::TabInterface* tab = const_cast<tabs::TabInterface*>(GetTabInterface());
    CHECK(tab);
  
@@ -7227,12 +7311,14 @@
 +            return tab_strip_model->IsSubtreeCollapsed(nested_id);
 +          })
 +          .value_or(false);
++
++  UpdateNestedAccessibility(*tab_strip_model, index);
  
 +  icon_->SetDimmed(ChevronState().has_value());
    SetSelection(tab->IsSelected());
    UpdateTabData(tab_data_observer_->tab_data());
  
-@@ -1289,12 +1355,50 @@
+@@ -1289,12 +1412,37 @@
    close_button_->SetColors(colors);
    alert_indicator_->OnParentTabButtonColorChanged();
  
@@ -7245,19 +7331,6 @@
 +  }
 +  chevron_->SetImageModel(views::Button::STATE_NORMAL,
 +                          ui::ImageModel::FromImageSkia(icon));
-+  std::string chevron_accessibility;
-+  if (auto s = ChevronState()) {
-+    switch (*s) {
-+      case TabView::NestedChevronState::kCollapsed:
-+        chevron_accessibility = "Expand nested tabs";
-+        break;
-+      case TabView::NestedChevronState::kHovered:
-+        chevron_accessibility = "Collapse nested tabs";
-+    }
-+  } else {
-+    chevron_accessibility = "No nested";
-+  }
-+  chevron_->GetViewAccessibility().SetName(chevron_accessibility);
 +
    UpdateBorder();
  
@@ -7308,7 +7381,15 @@
  #include "ui/views/layout/layout_manager_base.h"
  #include "ui/views/masked_targeter_delegate.h"
  #include "ui/views/view.h"
-@@ -125,6 +129,14 @@
+@@ -36,6 +40,7 @@
+ class TabCollectionNode;
+ class TabIcon;
+ class TabTitle;
++class TabStripModel;
+ class TabStyleViews;
+ 
+ namespace base {
+@@ -125,6 +130,14 @@
    views::BubbleAnchor GetAnchor() override;
    views::BubbleBorder::Arrow GetAnchorPosition() const override;
  
@@ -7323,15 +7404,24 @@
   private:
    friend class TabViewVerticalLayout;
    friend class TabViewHorizontalLayout;
-@@ -143,6 +155,7 @@
+@@ -143,6 +156,8 @@
    void OnGestureEvent(ui::GestureEvent* event) override;
    void PaintChildren(const views::PaintInfo& info) override;
    void OnPaint(gfx::Canvas* canvas) override;
 +  void OnPaintBorder(gfx::Canvas* canvas) override;
++  bool HandleAccessibleAction(const ui::AXActionData& action_data) override;
    void AddedToWidget() override;
    void RemovedFromWidget() override;
    void OnFocus() override;
-@@ -178,6 +191,7 @@
+@@ -173,11 +188,15 @@
+   void ResetCollectionNode();
+ 
+   void UpdateAccessibleName();
++  // Exposes whether this tab's children are shown and how deep it is in the
++  // tree to assistive technology.
++  void UpdateNestedAccessibility(const TabStripModel& model, int index);
+   void OnFrameActiveStateChanged();
+   void OnAXNameChanged(ax::mojom::StringAttribute attribute,
                         const std::optional<std::string>& name);
    void OnCollapseStateChanged(tabs::VerticalTabStripCollapseState state);
    void OnTabStateChanged();
@@ -7339,7 +7429,7 @@
    void OnTabDataChanged(TabChangeType change_type, const tabs::TabData& data);
    void SetSelection(bool selected);
    void UpdateTabData(const tabs::TabData& tab);
-@@ -229,6 +243,7 @@
+@@ -229,6 +248,7 @@
    const raw_ptr<TabIcon> icon_;
    const raw_ptr<AlertIndicatorButton> alert_indicator_;
    const raw_ptr<TabCloseButton> close_button_;
@@ -7347,7 +7437,7 @@
    raw_ptr<glic::TabUnderlineView> glic_tab_underline_view_ = nullptr;
  
    base::CallbackListSubscription node_destroyed_subscription_;
-@@ -238,6 +253,9 @@
+@@ -238,6 +258,9 @@
    base::CallbackListSubscription ax_name_changed_subscription_;
    base::CallbackListSubscription tab_data_changed_subscription_;
  
@@ -7357,7 +7447,7 @@
    tabs::TabData tab_data_;
    bool active_ = false;
    bool selected_ = false;
-@@ -247,6 +265,20 @@
+@@ -247,6 +270,20 @@
    bool pinned_ = false;
    bool shift_pressed_on_mouse_down_ = false;
    bool should_fill_background_tab_color_ = false;
